@@ -290,6 +290,7 @@ const REPORT_GROUPS = [
 ];
 let addType = 'expense';
 let editingTxId = null;
+let entryDraft = null; // form values kept when switching entry type
 let editingLoanId = null;
 let editingCheckpoint = null; // {account, id}
 
@@ -382,7 +383,8 @@ let rangeQuarter = String(Math.floor((new Date().getMonth())/3)+1);
 let rangeFrom = todayStr().slice(0,8)+'01';
 let rangeTo = todayStr();
 
-function todayStr(){ return new Date().toISOString().slice(0,10); }
+function dateStr(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function todayStr(){ return dateStr(new Date()); } /* local date — toISOString() is UTC and shows yesterday in Sydney until ~11am */
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function fmt(n){ n = Number(n)||0; const neg = n<0; n=Math.abs(n); return (neg?'-':'')+'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function monthKey(d){ return d.slice(0,7); }
@@ -507,13 +509,13 @@ function backupTriggerDate(){
     const now = new Date(today+'T00:00:00');
     let trigger = new Date(now.getFullYear(), now.getMonth(), day);
     if(trigger > now) trigger = new Date(now.getFullYear(), now.getMonth()-1, day);
-    return trigger.toISOString().slice(0,10);
+    return dateStr(trigger);
   }
   const days = Math.max(1, parseInt(r.intervalDays,10)||30);
   if(!state.settings.lastBackupDate) return today;
   const last = new Date(state.settings.lastBackupDate+'T00:00:00');
-  const trigger = new Date(last.getTime() + days*86400000);
-  return trigger.toISOString().slice(0,10);
+  const trigger = new Date(last); trigger.setDate(trigger.getDate()+days);
+  return dateStr(trigger);
 }
 function isBackupDue(){
   const trigger = backupTriggerDate();
@@ -629,7 +631,7 @@ async function saveSettings(){
   try{ await storage.set('settings', JSON.stringify(state.settings)); }catch(e){ showToast('Save failed — try again'); } if(cloudEnabled) cloudSaveAll(); }
 async function saveCategories(){ try{ await storage.set('categories', JSON.stringify(state.categories)); }catch(e){ showToast('Save failed — try again'); } if(cloudEnabled) cloudSaveAll(); }
 
-async function addTransaction(tx){ tx.id = uid(); state.transactions.push(tx); await saveTransactions(); showToast('Entry saved'); currentTab='dashboard'; render(); }
+async function addTransaction(tx){ tx.id = uid(); state.transactions.push(tx); entryDraft=null; await saveTransactions(); showToast('Entry saved'); currentTab='dashboard'; render(); }
 async function deleteTransaction(id){ state.transactions = state.transactions.filter(t=>t.id!==id); await saveTransactions(); render(); }
 async function addLoan(loan){ loan.id = uid(); state.loans.push(loan); await saveLoans(); render(); }
 async function deleteLoan(id){ state.loans = state.loans.filter(l=>l.id!==id); await saveLoans(); render(); }
@@ -1043,7 +1045,7 @@ function renderNav(){
   document.getElementById('navlist').innerHTML = html;
   document.getElementById('bottomnav').innerHTML = html;
   document.querySelectorAll('[data-nav]').forEach(el=>{
-    el.onclick = ()=>{ currentTab = el.dataset.nav; if(currentTab==='add') editingTxId=null; if(currentTab==='loans'){ editingLoanId=null; editingCheckpoint=null; } render(); window.scrollTo(0,0); };
+    el.onclick = ()=>{ currentTab = el.dataset.nav; entryDraft=null; if(currentTab==='add') editingTxId=null; if(currentTab==='loans'){ editingLoanId=null; editingCheckpoint=null; } render(); window.scrollTo(0,0); };
   });
 }
 
@@ -1213,12 +1215,14 @@ function pageAdd(){
   const types = Object.keys(TYPE_META).filter(t=>t!=='lottery_expense' && t!=='lottery_income');
   const invLoans = state.loans;
   const editing = editingTxId ? state.transactions.find(t=>t.id===editingTxId) : null;
-  if(editing) addType = editing.type;
-  const v = (field, fallback)=> editing ? (editing[field] ?? fallback ?? '') : (fallback ?? '');
+  const v = (field, fallback)=>{
+    if(entryDraft && entryDraft[field]!==undefined && entryDraft[field]!==null) return entryDraft[field];
+    return editing ? (editing[field] ?? fallback ?? '') : (fallback ?? '');
+  };
   return `
   <div class="pagehead"><h2>${editing?'Edit Entry':'Add Entry'}</h2><p>${editing?'Update the details below':'Choose an entry type, then fill in the details'}</p></div>
   <div class="typegrid">
-    ${types.map(t=>`<div class="typecard ${addType===t?'active':''} ${editing?'disabled':''}" data-type="${t}" style="${editing?'opacity:.4; pointer-events:none;':''}">${TYPE_META[t].label}</div>`).join('')}
+    ${types.map(t=>`<div class="typecard ${addType===t?'active':''}" data-type="${t}">${TYPE_META[t].label}</div>`).join('')}
   </div>
   <div class="card">
     <form id="entryForm">
@@ -1986,7 +1990,16 @@ function pageLoans(){
 function attachHandlers(){
   enhanceCalcInputs();
   document.querySelectorAll('[data-type]').forEach(el=>{
-    el.onclick = ()=>{ addType = el.dataset.type; render(); };
+    el.onclick = ()=>{
+      const f = document.getElementById('entryForm');
+      if(f){
+        const fd = new FormData(f);
+        entryDraft = entryDraft || {};
+        ['date','amount','notes','principal','loanId'].forEach(k=>{ if(fd.has(k)) entryDraft[k] = fd.get(k); });
+        if(fd.has('category') && fd.get('category')!=='__new__') entryDraft.category = fd.get('category');
+      }
+      addType = el.dataset.type; render();
+    };
   });
   document.querySelectorAll('[data-report]').forEach(el=>{
     el.onclick = ()=>{ reportView = el.dataset.report; document.querySelectorAll('[data-report]').forEach(c=>c.classList.toggle('active', c.dataset.report===reportView)); document.getElementById('reportBody').innerHTML = renderReportBody(); attachHandlers(); };
@@ -2085,15 +2098,15 @@ function attachHandlers(){
     if((addType==='loan_payment'||addType==='rental_income') && !tx.loanId){ showToast('Add a loan first'); return; }
     if(editingTxId){
       const idx = state.transactions.findIndex(t=>t.id===editingTxId);
-      if(idx>-1){ tx.id = editingTxId; state.transactions[idx] = tx; saveTransactions().then(()=>{ showToast('Entry updated'); editingTxId=null; currentTab='dashboard'; render(); }); }
+      if(idx>-1){ tx.id = editingTxId; state.transactions[idx] = tx; saveTransactions().then(()=>{ showToast('Entry updated'); editingTxId=null; entryDraft=null; currentTab='dashboard'; render(); }); }
     } else {
       addTransaction(tx);
     }
   };
   const cancelEditBtn = document.getElementById('cancelEditBtn');
-  if(cancelEditBtn) cancelEditBtn.onclick = ()=>{ editingTxId=null; currentTab='dashboard'; render(); };
+  if(cancelEditBtn) cancelEditBtn.onclick = ()=>{ editingTxId=null; entryDraft=null; currentTab='dashboard'; render(); };
   document.querySelectorAll('[data-edittx]').forEach(el=>{
-    el.onclick = ()=>{ editingTxId = el.dataset.edittx; currentTab='add'; render(); window.scrollTo(0,0); };
+    el.onclick = ()=>{ editingTxId = el.dataset.edittx; entryDraft=null; const et = state.transactions.find(t=>t.id===editingTxId); if(et && TYPE_META[et.type] && et.type!=='lottery_expense' && et.type!=='lottery_income') addType = et.type; currentTab='add'; render(); window.scrollTo(0,0); };
   });
   const sf = document.getElementById('settingsForm');
   if(sf) sf.onsubmit = (e)=>{
