@@ -225,7 +225,6 @@ td.amt, th.amt{text-align:right; font-family:'IBM Plex Mono',monospace;}
 .pick input{min-width:0;flex:1}
 .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;font-size:12px;color:var(--muted)}
 .trio b{display:block;font:600 13px 'IBM Plex Mono',monospace}
-.linkbtn{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .catline{display:grid;grid-template-columns:1fr auto;gap:4px 10px;width:100%;background:none;border:0;color:inherit;text-align:left;padding:8px 0;cursor:pointer;font-size:14px}
 .catline i{grid-column:1/-1;height:5px;border-radius:3px}
 .catline small{color:var(--muted)}
@@ -286,7 +285,7 @@ const TYPE_META = {
 /* ============ STATE ============ */
 let state = { transactions:[], loans:[], categories:[...DEFAULT_CATEGORIES], settings: defaultSettings(), loaded:false };
 let currentTab = 'reports';
-let reportTab='overview', spendView='monthly', yearlyOn=false, loanView='balances';
+let reportTab='overview', spendView='monthly', yearlyOn=false, balPeriod='month', loanView='balances';
 let catPeriod='month', catMonth=null, catYear=null, catOpen='', histBy='month', bigAll=false;
 let addType = 'expense';
 let editingTxId = null;
@@ -1125,11 +1124,31 @@ function reportOverview(){
   const head=`<thead><tr><th></th>${months.map(m=>`<th class="amt">${monthLabel(m)}</th>`).join('')}</tr></thead>`;
   const cell=(v,c,f=fmt)=>`<td class="amt" style="color:${c}">${f(v)}</td>`;
   return `<div class="card"><h3>Month-end balances</h3><table>${head}<tbody>
-  ${['Bank balance','Loan balance','Net worth'].map((n,k)=>`<tr${k===0?' data-gotx style="cursor:pointer"':''}><td>${k===0?'<button type="button" class="linkbtn">Bank balance ›</button>':n}</td>${bals.map(b=>cell(b[k], k===1?'inherit':tone(b[k]))).join('')}</tr>`).join('')}
+  ${['Bank balance','Loan balance','Net worth'].map((n,k)=>`<tr><td>${n}</td>${bals.map(b=>cell(b[k], k===1?'inherit':tone(b[k]))).join('')}</tr>`).join('')}
   </tbody></table></div>
   <div class="card"><h3>Income and expense</h3><table>${head}<tbody>
   ${['Income','Expense','Net'].map((n,k)=>`<tr><td>${n}</td>${sums.map(x=>cell(x[k], k===0?'var(--income)':k===1?'var(--expense)':tone(x[k]), k===2?signed:fmt)).join('')}</tr>`).join('')}
-  </tbody></table></div>`;
+  </tbody></table></div>` + balanceHistory(months[0]);
+}
+/* Month-end bank, combined loan and net worth up to the latest full month.
+   Loan figures start once every loan has a recorded balance, so the total is never partial or guessed. */
+function balanceHistory(last){
+  const dates=sortedTx().map(t=>t.date);
+  if(!dates.length) return '';
+  const loanFrom=state.loans.map(l=>[l.startDate,...(l.snapshots||[]).map(c=>c.date)].filter(Boolean).sort()[0]||'').sort().pop()||'';
+  const keys=[];
+  for(let d=new Date(dates[0].slice(0,7)+'-01T00:00:00'); dateStr(d).slice(0,7)<=last; d.setMonth(d.getMonth()+1)) keys.push(dateStr(d).slice(0,7));
+  keys.reverse();
+  const row=(label,m)=>{
+    const end=m+'-31', bank=calcBankBalanceAsOf(end), known=loanFrom.slice(0,7)<=m, loan=known?totalLoanBalanceAsOf(end):0;
+    return `<tr><td>${label}</td><td class="amt" style="color:${tone(bank)}">${fmt(bank)}</td><td class="amt">${known?fmt(loan):'—'}</td><td class="amt" style="color:${known?tone(bank-loan):'var(--muted)'}">${known?fmt(bank-loan):'—'}</td></tr>`;
+  };
+  const table=(first,rows)=>`<table><thead><tr><th>${first}</th><th class="amt">Bank</th><th class="amt">Loan</th><th class="amt">Net worth</th></tr></thead><tbody>${rows}</tbody></table>`;
+  const years=[...new Set(keys.map(k=>k.slice(0,4)))];
+  const body = balPeriod==='year'
+    ? table('Year', years.map(y=>{ const m=keys.find(k=>k.startsWith(y)); return row(m.endsWith('12')?y:`${y}<div class="pct">to ${monthLabel(m)}</div>`, m); }).join(''))
+    : years.map((y,i)=>`<details class="monthgroup" ${i===0?'open':''}><summary><span class="mgcaret">▸</span><span class="mglabel">${y}</span></summary><div class="monthbody">${table('Month', keys.filter(k=>k.startsWith(y)).map(k=>row(monthLabel(k).split(' ')[0],k)).join(''))}</div></details>`).join('');
+  return `<div class="card"><h3>Balance history</h3>${seg('bals',[['month','Monthly'],['year','Yearly']],balPeriod)}${body||'<div class="empty">No full month yet.</div>'}</div>`;
 }
 function pageReports(){
   return `<div class="pagehead" style="margin-bottom:12px"><h2>Reports</h2></div>
@@ -1676,7 +1695,7 @@ function attachHandlers(){
   on('[data-cat]', el=>catOpen = catOpen===el.dataset.cat ? '' : el.dataset.cat);
   on('[data-hist]', el=>histBy=el.dataset.hist);
   on('[data-big]', ()=>bigAll=!bigAll);
-  on('[data-gotx]', ()=>{ currentTab='dashboard'; window.scrollTo(0,0); });
+  on('[data-bals]', el=>balPeriod=el.dataset.bals);
   document.querySelectorAll('[data-expandall]').forEach(el=>{
     el.onclick = ()=>{
       const open = el.dataset.expandall==='1';
