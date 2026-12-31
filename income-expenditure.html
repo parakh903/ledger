@@ -225,8 +225,7 @@ td.amt, th.amt{text-align:right; font-family:'IBM Plex Mono',monospace;}
 .pick input{min-width:0;flex:1}
 .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;font-size:12px;color:var(--muted)}
 .trio b{display:block;font:600 13px 'IBM Plex Mono',monospace}
-.ov>*{display:flex;justify-content:space-between;width:100%;padding:11px 0;border:0;background:none;color:inherit;text-align:left}
-.ov b{font-family:'IBM Plex Mono',monospace;font-size:18px}
+.linkbtn{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .catline{display:grid;grid-template-columns:1fr auto;gap:4px 10px;width:100%;background:none;border:0;color:inherit;text-align:left;padding:8px 0;cursor:pointer;font-size:14px}
 .catline i{grid-column:1/-1;height:5px;border-radius:3px}
 .catline small{color:var(--muted)}
@@ -311,6 +310,8 @@ let cloudInitializing = false;
 let firestoreDoc = null;
 let unsubscribeSnapshot = null;
 let suppressNextSnapshot = false;
+let cloudReady = false;    // true only once the cloud copy has actually been read
+let cloudBlocked = false;  // first load failed: show Retry, never write
 
 function loadCloudConfig(){
   try{ const raw = localStorage.getItem('ledger_cloud_config'); return raw ? JSON.parse(raw) : null; }catch(e){ return null; }
@@ -341,6 +342,12 @@ function startCloudListener(){
   if(unsubscribeSnapshot) unsubscribeSnapshot();
   unsubscribeSnapshot = firestoreDoc.onSnapshot(doc=>{
     if(doc.metadata.hasPendingWrites) return; // our own local write, not yet confirmed — we already have this data
+    const first = !cloudReady;
+    if(first){
+      if(doc.metadata.fromCache) return; // wait for a real answer from the server
+      cloudReady = true; cloudBlocked = false; state.loaded = true;
+      if(!doc.exists){ render(); return; }
+    }
     if(!doc.exists) return;
     const data = doc.data();
     state.transactions = data.transactions || [];
@@ -349,6 +356,7 @@ function startCloudListener(){
     state.settings = data.settings || state.settings;
     state.loans.forEach(l=>{ if(!l.snapshots) l.snapshots = []; });
     ensureSettingsDefaults();
+    if(first) runMigrations();
     render();
     if(!suppressNextSnapshot) showToast('Synced from cloud');
     suppressNextSnapshot = false;
@@ -358,7 +366,7 @@ function startCloudListener(){
   });
 }
 async function cloudSaveAll(){
-  if(!cloudEnabled || !firestoreDoc) return false;
+  if(!cloudEnabled || !firestoreDoc || !cloudReady) return false;
   try{
     suppressNextSnapshot = true;
     await firestoreDoc.set({
@@ -400,6 +408,7 @@ function showConfirm(message, onYes, yesLabel){
   const fab = document.getElementById('fabRecompute');
   if(!fab) return;
   fab.onclick = async ()=>{
+    if(!state.loaded) return;
     fab.classList.remove('spin'); void fab.offsetWidth; fab.classList.add('spin');
     const r = recomputeCheckpoints();
     await saveTransactions();
@@ -435,18 +444,26 @@ async function cloudLoadOnce(){
       state.categories = data.categories || [...DEFAULT_CATEGORIES];
       state.settings = data.settings || state.settings;
       ensureSettingsDefaults();
-      return true;
+      return 'ok';
     }
+    if(!snap.metadata || !snap.metadata.fromCache) return 'empty';
   }catch(e){ console.error('Cloud load failed', e); }
-  return false;
+  return 'error';
 }
 async function loadState(){
   const cloudCfg = loadCloudConfig();
   if(cloudCfg && cloudCfg.firebaseConfig && cloudCfg.householdId){
     const ok = await initCloudSync();
     if(ok){
-      const gotData = await cloudLoadOnce();
-      if(!gotData){
+      const result = await cloudLoadOnce();
+      if(result==='error'){
+        cloudBlocked = true;
+        startCloudListener(); // loads by itself if the connection comes back
+        render();
+        return;
+      }
+      cloudReady = true;
+      if(result==='empty'){
         state.transactions = [];
         state.loans = [];
         state.categories = [...DEFAULT_CATEGORIES];
@@ -849,7 +866,13 @@ function lotteryTotals(){
 function render(){
   renderNav();
   const main = document.getElementById('main');
-  if(!state.loaded){ main.innerHTML = '<div class="empty">Loading your ledger…</div>'; return; }
+  if(!state.loaded){
+    if(!cloudBlocked){ main.innerHTML = '<div class="empty">Loading your ledger…</div>'; return; }
+    main.innerHTML = `<div class="card"><h3>Can't reach cloud sync</h3><p>Your shared ledger didn't load, so nothing can be edited or saved. Check your connection and retry.</p><div class="row"><button type="button" class="btn" id="cloudRetry">Retry</button><button type="button" class="btn btn-ghost" id="cloudOff">Disconnect on this device</button></div></div>`;
+    document.getElementById('cloudRetry').onclick = ()=>location.reload();
+    document.getElementById('cloudOff').onclick = ()=>showConfirm('Disconnect this device from cloud sync? It will show only the data stored on this device.', ()=>{ clearCloudConfig(); location.reload(); }, 'Disconnect');
+    return;
+  }
   let pageHtml = '';
   if(currentTab==='dashboard') pageHtml = pageDashboard();
   else if(currentTab==='add') pageHtml = pageAdd();
@@ -1096,12 +1119,15 @@ function reportOverview(){
   const today=todayStr(), m=today.slice(0,7), day=today.slice(8), d=new Date(Number(m.slice(0,4)), Number(m.slice(5))-2, 1), lm=dateStr(d).slice(0,7);
   const total=(from,to)=>{ let i=0,e=0; state.transactions.forEach(t=>{ if(t.date>=from&&t.date<=to){ const c=cashDelta(t); if(c>=0) i+=c; else e-=c; } }); return [i,e,i-e]; };
   const now=total(m+'-01',today), same=total(lm+'-01',lm+'-'+day), full=total(lm+'-01',lm+'-31');
-  return `<div class="card ov">
-    <button type="button" data-gotx><span>Bank balance ›</span><b style="color:${tone(bank)}">${fmt(bank)}</b></button>
-    <div><span>Loan balance</span><b>${fmt(loans)}</b></div>
-    <div><span>Net worth</span><b style="color:${tone(bank-loans)}">${fmt(bank-loans)}</b></div></div>
+  const lend=d=>state.loans.reduce((a,l)=>a+loanBalanceAsOf(l,d),0);
+  const sb=calcBankBalanceAsOf(lm+'-'+day), sl=lend(lm+'-'+day), eb=calcBankBalanceAsOf(lm+'-31'), el=lend(lm+'-31');
+  const top=[['Bank balance',bank,sb,eb,true],['Loan balance',loans,sl,el,false],['Net worth',bank-loans,sb-sl,eb-el,true]];
+  const col=(v,t)=>t?tone(v):'inherit';
+  return `<div class="card"><table><thead><tr><th></th><th class="amt">Now</th><th class="amt">${monthLabel(lm)}<br>same day</th></tr></thead><tbody>
+  ${top.map(([n,v,sm,end,t],k)=>`<tr${k===0?' data-gotx style="cursor:pointer"':''}><td>${k===0?'<button type="button" class="linkbtn">Bank balance ›</button>':n}</td><td class="amt" style="color:${col(v,t)}">${fmt(v)}</td><td class="amt" style="color:${col(sm,t)}">${fmt(sm)}<div class="pct" style="color:${col(end,t)}">month end ${fmt(end)}</div></td></tr>`).join('')}
+  </tbody></table></div>
   <div class="card"><h3>This month so far</h3><table><thead><tr><th></th><th class="amt">${monthLabel(m)}<br>to day ${Number(day)}</th><th class="amt">${monthLabel(lm)}<br>same days</th></tr></thead><tbody>
-  ${['Income','Expense','Net'].map((n,k)=>`<tr><td>${n}</td><td class="amt" style="color:${k===0?'var(--income)':k===1?'var(--expense)':tone(now[k])}">${k===2?signed(now[k]):fmt(now[k])}</td><td class="amt">${k===2?signed(same[k]):fmt(same[k])}<div class="pct">full month ${k===2?signed(full[k]):fmt(full[k])}</div></td></tr>`).join('')}
+  ${['Income','Expense','Net'].map((n,k)=>{ const c=v=>k===0?'var(--income)':k===1?'var(--expense)':tone(v), f=k===2?signed:fmt; return `<tr><td>${n}</td><td class="amt" style="color:${c(now[k])}">${f(now[k])}</td><td class="amt" style="color:${c(same[k])}">${f(same[k])}<div class="pct" style="color:${c(full[k])}">full month ${f(full[k])}</div></td></tr>`; }).join('')}
   </tbody></table></div>`;
 }
 function pageReports(){
@@ -1263,11 +1289,12 @@ function reportProperty(){
 }
 function reportLottery(){
   const L = lotteryTotals();
-  const reversed = L.months.slice().reverse();
+  let run = 0;
+  const reversed = L.months.map(m=>({...m, bal: (run = Math.round((run+m.net)*100)/100)})).reverse();
   const yearMap = {};
   reversed.forEach(m=>{ const yr = m.month.slice(0,4); if(!yearMap[yr]) yearMap[yr]=[]; yearMap[yr].push(m); });
   const years = Object.keys(yearMap).sort().reverse();
-  const rowHtml = m=>`<tr><td>${monthLabel(m.month)}</td><td class="amt" style="color:var(--expense)">-${fmt(m.expense)}</td><td class="amt" style="color:var(--income)">+${fmt(m.income)}</td><td class="amt" style="color:${m.net>=0?'var(--income)':'var(--expense)'}">${m.net>=0?'+':''}${fmt(m.net)}</td></tr>`;
+  const rowHtml = m=>`<tr><td>${monthLabel(m.month)}</td><td class="amt" style="color:var(--expense)">-${fmt(m.expense)}</td><td class="amt" style="color:var(--income)">+${fmt(m.income)}</td><td class="amt" style="color:${tone(m.bal)}">${signed(m.bal)}</td></tr>`;
   return `<div class="statgrid">
     <div class="stat"><div class="label">Total spent</div><div class="value neg">-${fmt(L.expense)}</div></div>
     <div class="stat"><div class="label">Total won</div><div class="value pos">+${fmt(L.income)}</div></div>
@@ -1280,7 +1307,7 @@ function reportLottery(){
   <div class="card"><h3>By month</h3>
   ${L.months.length? years.map((yr,i)=>`<details class="monthgroup" ${i===0?'open':''}>
     <summary><span class="mgcaret">▸</span><span class="mglabel">${yr}</span><span class="mgtotal">${yearMap[yr].length} month${yearMap[yr].length===1?'':'s'}</span></summary>
-    <div class="monthbody"><table><thead><tr><th>Month</th><th class="amt">Spent</th><th class="amt">Won</th><th class="amt">Net</th></tr></thead><tbody>
+    <div class="monthbody"><table><thead><tr><th>Month</th><th class="amt">Spent</th><th class="amt">Won</th><th class="amt">Balance</th></tr></thead><tbody>
     ${yearMap[yr].map(rowHtml).join('')}
     </tbody></table></div>
   </details>`).join('') : '<div class="empty">No lottery entries yet.</div>'}
@@ -1957,8 +1984,10 @@ function attachHandlers(){
         showToast('Connecting…');
         const ok = await initCloudSync();
         if(!ok){ showToast('Connection failed — check the config and try again'); clearCloudConfig(); render(); return; }
-        const existed = await cloudLoadOnce();
-        if(!existed){
+        const result = await cloudLoadOnce();
+        if(result==='error'){ clearCloudConfig(); cloudEnabled=false; firestoreDoc=null; showToast("Couldn't read the cloud — nothing changed. Try again."); render(); return; }
+        cloudReady = true;
+        if(result==='empty'){
           suppressNextSnapshot = true;
           await firestoreDoc.set({ transactions: state.transactions, loans: state.loans, categories: state.categories, settings: state.settings, updatedAt: Date.now() });
         }
