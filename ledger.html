@@ -1,0 +1,2169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ledger">
+<title>Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#1C1C1E;
+  --surface:#050505;
+  --surface-2:#111113;
+  --line: rgba(237,239,243,0.10);
+  --line-strong: rgba(237,239,243,0.20);
+  --text:#EDEFF3;
+  --muted:#8996AC;
+  --income:#3FAE7A;
+  --expense:#FF7A59;
+  --loan:#5C8AC4;
+  --rental:#3E9C9C;
+  --lottery:#D8AE4C;
+  --radius:10px;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;height:100%;}
+body{padding-bottom:env(safe-area-inset-bottom);}
+h1,h2,h3{font-family:'Fraunces',serif; font-weight:600; margin:0;}
+.mono{font-family:'IBM Plex Mono',monospace; font-variant-numeric: tabular-nums;}
+a{color:inherit;}
+button, select, input{font-family:inherit; font-size:15px;}
+input, select{
+  background:var(--surface-2); border:1px solid var(--line-strong); color:var(--text);
+  padding:10px 12px; border-radius:8px; width:100%;
+}
+input:focus, select:focus{outline:2px solid var(--loan); outline-offset:1px;}
+label{display:block; font-size:12px; color:var(--muted); margin-bottom:5px; letter-spacing:.02em; text-transform:uppercase;}
+.field{margin-bottom:14px;}
+.btn{
+  background:var(--loan); color:#0B1524; border:none; padding:11px 18px; border-radius:8px;
+  font-weight:600; cursor:pointer; font-size:14px;
+}
+.btn:active{transform:scale(0.98);}
+.btn-ghost{background:transparent; border:1px solid var(--line-strong); color:var(--text);}
+.btn-danger{background:transparent; border:1px solid var(--expense); color:var(--expense);}
+.row{display:flex; gap:12px; flex-wrap:wrap;}
+.row > *{flex:1; min-width:140px;}
+
+/* ---------- App shell ---------- */
+#app{display:flex; min-height:100vh;}
+#sidebar{
+  width:220px; background:var(--surface); border-right:1px solid var(--line);
+  padding:24px 14px; flex-shrink:0; position:sticky; top:0; height:100vh;
+}
+#sidebar h1{font-size:19px; padding:0 10px 22px; letter-spacing:.02em;}
+#sidebar h1 span{color:var(--loan);}
+.navitem{
+  display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:8px;
+  color:var(--muted); cursor:pointer; margin-bottom:2px; font-size:14px; font-weight:500;
+}
+.navitem.active{background:var(--surface-2); color:var(--text);}
+.navitem:hover{color:var(--text);}
+.navdot{width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0;}
+
+#main{flex:1; padding:32px 40px; max-width:980px; margin:0 auto; width:100%;}
+.pagehead{margin-bottom:26px;}
+.pagehead h2{font-size:26px;}
+.pagehead p{color:var(--muted); margin-top:4px; font-size:14px;}
+
+.card{
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+  padding:20px; margin-bottom:18px;
+}
+.card h3{font-size:14px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-bottom:14px; font-weight:600; font-family:'Inter',sans-serif;}
+
+.statgrid{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; margin-bottom:18px;}
+.stat{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:18px;}
+.stat .label{color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin-bottom:8px;}
+.stat .value{font-family:'IBM Plex Mono',monospace; font-size:22px; font-weight:600;}
+.stat .value.pos{color:var(--income);}
+.stat .value.neg{color:var(--expense);}
+.pct{font-size:11px; opacity:.75; margin-top:2px;}
+.acts-m{display:none;}
+.calc-bar{display:flex; align-items:center; gap:10px; margin-top:6px; min-height:28px;}
+.calc-keys{display:inline-flex; gap:6px;}
+.calc-keys button{min-width:34px; height:28px; padding:0 8px; border-radius:8px; border:1px solid var(--line-strong); background:var(--surface-2); color:var(--text); font-size:15px; line-height:1; cursor:pointer;}
+.calc-keys button:active{border-color:var(--loan); color:var(--loan);}
+.calc-res{font-family:'IBM Plex Mono',monospace; font-size:13px; color:var(--income);}
+
+table{width:100%; border-collapse:collapse; font-size:14px;}
+th{text-align:left; color:var(--muted); font-weight:500; font-size:11px; text-transform:uppercase; letter-spacing:.04em; padding:8px 10px; border-bottom:1px solid var(--line-strong);}
+td{padding:9px 10px; border-bottom:1px solid var(--line);}
+tr:last-child td{border-bottom:none;}
+td.amt, th.amt{text-align:right; font-family:'IBM Plex Mono',monospace;}
+.tag{display:inline-block; padding:2px 9px; border-radius:20px; font-size:11px; font-weight:600;}
+.tag.income{background:rgba(63,174,122,.15); color:var(--income);}
+.tag.expense{background:rgba(255,122,89,.15); color:var(--expense);}
+.tag.loan{background:rgba(92,138,196,.15); color:var(--loan);}
+.tag.rental{background:rgba(62,156,156,.15); color:var(--rental);}
+.tag.lottery{background:rgba(216,174,76,.15); color:var(--lottery);}
+
+.barrow{display:flex; align-items:center; gap:10px; margin-bottom:9px;}
+.barrow .barname{width:120px; font-size:13px; color:var(--muted); flex-shrink:0;}
+.barrow .bartrack{flex:1; height:9px; background:var(--surface-2); border-radius:5px; overflow:hidden;}
+.barrow .barfill{height:100%; border-radius:5px;}
+.barrow .barval{width:80px; text-align:right; font-family:'IBM Plex Mono',monospace; font-size:13px; flex-shrink:0;}
+
+.chips{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px;}
+.chip{padding:7px 14px; border-radius:20px; border:1px solid var(--line-strong); color:var(--muted); font-size:13px; cursor:pointer; font-weight:500;}
+.chip.active{background:var(--loan); border-color:var(--loan); color:#0B1524;}
+
+.typegrid{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:20px;}
+.typecard{
+  border:1px solid var(--line-strong); border-radius:10px; padding:14px 10px; text-align:center;
+  cursor:pointer; background:var(--surface-2); font-size:13px; font-weight:600;
+}
+.typecard.active{border-color:var(--loan); background:rgba(92,138,196,.12); color:var(--loan);}
+
+.empty{color:var(--muted); font-size:14px; padding:30px 0; text-align:center;}
+.divider{height:1px; background:var(--line); margin:18px 0;}
+.subnote{font-size:12px; color:var(--muted); margin-top:6px;}
+.delbtn{background:none; border:none; color:var(--muted); cursor:pointer; font-size:16px; padding:0 4px;}
+.delbtn:hover{color:var(--expense);}
+.toast{
+  position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:var(--surface-2);
+  border:1px solid var(--line-strong); padding:10px 20px; border-radius:8px; font-size:13px; z-index:50;
+  opacity:0; pointer-events:none; transition:opacity .25s;
+}
+.toast.show{opacity:1;}
+.fab-recompute{
+  position:fixed; right:16px; bottom:24px; width:44px; height:44px; border-radius:50%;
+  background:var(--surface-2); border:1px solid var(--line-strong); color:var(--text);
+  font-size:20px; line-height:1; cursor:pointer; z-index:45; display:flex; align-items:center; justify-content:center;
+  box-shadow:0 2px 10px rgba(0,0,0,.4); padding:0;
+}
+.fab-recompute:hover{border-color:var(--loan); color:var(--loan);}
+.fab-recompute.spin span{display:inline-block; animation:fabspin .6s linear;}
+@keyframes fabspin{to{transform:rotate(360deg);}}
+.confirm-overlay{position:fixed; inset:0; background:rgba(6,11,20,.6); display:none; align-items:center; justify-content:center; z-index:100; padding:20px;}
+.confirm-overlay.show{display:flex;}
+.confirm-box{background:var(--surface); border:1px solid var(--line-strong); border-radius:12px; padding:22px; max-width:340px; width:100%;}
+.confirm-box p{font-size:14px; margin:0 0 18px; color:var(--text); line-height:1.5;}
+.confirm-actions{display:flex; gap:10px; justify-content:flex-end;}
+#confirmYes{background:var(--expense); border:none; color:#fff;}
+.monthgroup{border-bottom:1px solid var(--line); margin-bottom:2px;}
+.monthgroup:last-child{border-bottom:none;}
+.monthgroup summary{
+  cursor:pointer; padding:12px 4px; display:flex; align-items:center; gap:8px;
+  font-size:14px; font-weight:600; list-style:none;
+}
+.monthgroup summary::-webkit-details-marker{display:none;}
+.monthgroup summary .mgcaret{color:var(--muted); font-size:11px; transition:transform .15s; flex-shrink:0;}
+.monthgroup[open] summary .mgcaret{transform:rotate(90deg);}
+.monthgroup summary .mglabel{font-family:'Inter',sans-serif; font-weight:600;}
+.monthgroup summary .mgtotal{margin-left:auto; font-family:'IBM Plex Mono',monospace;}
+.monthbody{padding:6px 4px 16px 20px; overflow-x:auto;}
+.netbadge{
+  display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;
+  background:var(--surface-2); border-radius:8px; padding:9px 12px; margin:-2px 0 16px; border-left:3px solid var(--line-strong);
+}
+.netbadge-detail{font-size:12px; color:var(--muted);}
+.netbadge-value{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:15px; white-space:nowrap;}
+.monthrow{padding:16px 4px; border-bottom:1px solid var(--line);}
+.monthrow:last-child{border-bottom:none;}
+.monthrow-top{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; gap:10px;}
+.monthrow-label{font-family:'Fraunces',serif; font-weight:600; font-size:16px;}
+.monthrow-net{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:16px; white-space:nowrap;}
+.monthrow-sub{display:flex; gap:16px; font-size:12.5px; color:var(--muted); font-family:'IBM Plex Mono',monospace; margin-bottom:10px;}
+.monthrow-balance{display:flex; justify-content:space-between; align-items:center; background:var(--surface-2); border-radius:8px; padding:9px 12px;}
+.monthrow-balance .bal-label{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em;}
+.monthrow-balance .bal-val{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:14px;}
+.monthrow-trend{font-size:11.5px; font-family:'IBM Plex Mono',monospace; text-align:right; margin-top:5px;}
+.cardgroup{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); margin-bottom:16px; overflow:hidden;}
+.cardgroup summary{cursor:pointer; padding:18px 20px; display:flex; align-items:center; gap:10px; list-style:none; font-family:'Fraunces',serif; font-weight:600; font-size:16px;}
+.cardgroup summary::-webkit-details-marker{display:none;}
+.cardgroup summary .mgcaret{color:var(--muted); font-size:12px; transition:transform .15s; flex-shrink:0;}
+.cardgroup[open] summary .mgcaret{transform:rotate(90deg);}
+.cardgroup-body{padding:0 20px 20px; overflow-x:auto;}
+.delbtn{min-width:32px; min-height:32px;}
+.danger-card{border-color:rgba(255,122,89,.35) !important;}
+
+.backup-banner{
+  display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
+  background:var(--surface-2); border:1px solid var(--line-strong); border-left:3px solid var(--lottery);
+  border-radius:var(--radius); padding:14px 16px; margin-bottom:18px;
+}
+.backup-banner-text{font-size:14px; min-width:200px;}
+.backup-banner-text strong{font-family:'Fraunces',serif; font-weight:600; font-size:15px;}
+.backup-banner-actions{display:flex; gap:8px; flex-shrink:0;}
+@media (max-width:780px){ .backup-banner{padding:12px 14px;} .backup-banner-actions{width:100%;} .backup-banner-actions .btn{flex:1;} }
+
+/* ---------- Mobile: bottom tab bar like an iOS app ---------- */
+#bottomnav{display:none;}
+@media (max-width: 780px){
+  #sidebar{display:none;}
+  #main{padding:18px 16px 90px; }
+  .statgrid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .stat{padding:14px;}
+  .stat .value{font-size:18px;}
+  .typegrid{grid-template-columns:repeat(3,1fr);}
+  .fab-recompute{bottom:calc(80px + env(safe-area-inset-bottom)); right:auto; left:16px;}
+  #bottomnav{
+    display:flex; position:fixed; bottom:0; left:0; right:0; background:var(--surface);
+    border-top:1px solid var(--line); padding:8px 4px calc(8px + env(safe-area-inset-bottom));
+    z-index:40; justify-content:space-around;
+  }
+  #bottomnav .navitem{flex-direction:column; gap:3px; font-size:10px; padding:6px 4px; flex:1; text-align:center; border-radius:0; background:none !important;}
+  #bottomnav .navitem.active{color:var(--loan);}
+  #bottomnav .navdot{width:6px;height:6px;}
+  .hide-sm{display:none;}
+  .col-act{display:none;}
+  .acts-m{display:block; margin-top:4px; white-space:nowrap;}
+  table{font-size:12.5px;}
+  th,td{padding:7px 6px;}
+  .barrow .barname{width:88px;}
+}
+
+.seg{display:flex;gap:4px;margin-bottom:12px;background:var(--surface);padding:3px;border-radius:10px}
+.seg button{flex:1;border:0;background:none;color:var(--muted);padding:8px 2px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer}
+.seg button.active{background:var(--loan);color:#0B1524}
+.pick{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.pick input{min-width:0;flex:1}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;font-size:12px;color:var(--muted)}
+.trio b{display:block;font:600 13px 'IBM Plex Mono',monospace}
+.catline{display:grid;grid-template-columns:1fr auto;gap:4px 10px;width:100%;background:none;border:0;color:inherit;text-align:left;padding:8px 0;cursor:pointer;font-size:14px}
+.catline i{grid-column:1/-1;height:5px;border-radius:3px}
+.catline small{color:var(--muted)}
+.catline .net{grid-column:1/-1}
+.hist{padding:8px 0 8px 10px;border-left:2px solid var(--line-strong)}
+.yt{display:flex;gap:8px;align-items:center}
+.yt input{width:auto}
+.sec{margin:8px 0 10px;font-size:16px}
+h4{margin:12px 0 4px;font-size:13px}
+.lsplit{font-size:10px; color:var(--muted); white-space:nowrap; margin-top:2px}
+.balline{font-size:11px;color:var(--muted);white-space:nowrap}
+#txGroups td{overflow-wrap:anywhere}
+@media(max-width:780px){#txGroups th,#txGroups td{padding:6px 2px}#txGroups .monthbody{padding-left:0;padding-right:0}}
+tr.snap td{font-size:12px;color:var(--muted)}
+@media(max-width:780px){#reportBody .card{padding:14px 10px}#reportBody table{font-size:11px}#reportBody th,#reportBody td{padding:6px 2px}#reportBody .monthbody{padding-left:0;padding-right:0}.statgrid .value{overflow-wrap:anywhere}}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body>
+<div id="app">
+  <div id="sidebar">
+    <h1>Led<span>ger</span></h1>
+    <div id="navlist"></div>
+  </div>
+  <div id="main"></div>
+</div>
+<div id="bottomnav"></div>
+<button class="fab-recompute" id="fabRecompute" type="button" title="Recompute balance adjustments" aria-label="Recompute balance adjustments"><span>↻</span></button>
+<div class="toast" id="toast"></div>
+<div class="confirm-overlay" id="confirmOverlay">
+  <div class="confirm-box">
+    <p id="confirmMsg"></p>
+    <div class="confirm-actions">
+      <button class="btn btn-ghost" id="confirmNo">Cancel</button>
+      <button class="btn" id="confirmYes">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============ CONFIG ============ */
+const NAV = [
+  {id:'reports', label:'Reports'},
+  {id:'dashboard', label:'Transactions'},
+  {id:'add', label:'Add Entry'},
+  {id:'loans', label:'Loans & Setup'},
+];
+const DEFAULT_CATEGORIES = ['Groceries','Utilities','Transport','Dining','Entertainment','Health','Shopping','Insurance','Subscriptions','Education','Salary','Bonus','Interest','Gift','Side Income','Other Income','Other Expense','Other'];
+const TYPE_META = {
+  expense:{label:'Expense', color:'var(--expense)', tag:'expense'},
+  income:{label:'Income', color:'var(--income)', tag:'income'},
+  loan_payment:{label:'Loan Payment', color:'var(--loan)', tag:'loan'},
+  rental_income:{label:'Rental Income', color:'var(--rental)', tag:'rental'},
+  lottery_expense:{label:'Lottery Spend', color:'var(--lottery)', tag:'lottery'},
+  lottery_income:{label:'Lottery Win', color:'var(--lottery)', tag:'lottery'},
+};
+
+/* ============ STATE ============ */
+let state = { transactions:[], loans:[], categories:[...DEFAULT_CATEGORIES], settings: defaultSettings(), loaded:false };
+let currentTab = 'reports';
+let reportTab='overview', spendView='monthly', yearlyOn=false, balPeriod='month', loanView='balances';
+let catPeriod='month', catMonth=null, catYear=null, catOpen='', histBy='month', bigAll=false;
+let addType = 'expense';
+let editingTxId = null;
+let entryDraft = null; // form values kept when switching entry type
+let editingLoanId = null;
+let editingCheckpoint = null; // {account, id}
+
+/* Works inside Claude.ai (uses window.storage) AND standalone anywhere else
+   (falls back to the browser's own localStorage) — same file, either place. */
+const storage = (typeof window.storage === 'object' && window.storage && typeof window.storage.get === 'function')
+  ? window.storage
+  : {
+      async get(key){ try{ const v = localStorage.getItem('ledger:'+key); return v!==null ? {key, value:v} : null; }catch(e){ return null; } },
+      async set(key, value){ try{ localStorage.setItem('ledger:'+key, value); return {key, value}; }catch(e){ return null; } },
+      async delete(key){ try{ localStorage.removeItem('ledger:'+key); return {key, deleted:true}; }catch(e){ return null; } },
+    };
+
+/* ============ CLOUD SYNC (optional — for sharing with family) ============ */
+let cloudEnabled = false;
+let cloudInitializing = false;
+let firestoreDoc = null;
+let unsubscribeSnapshot = null;
+let suppressNextSnapshot = false;
+let cloudReady = false;    // true only once the cloud copy has actually been read
+let cloudBlocked = false;  // first load failed: show Retry, never write
+
+function loadCloudConfig(){
+  try{ const raw = localStorage.getItem('ledger_cloud_config'); return raw ? JSON.parse(raw) : null; }catch(e){ return null; }
+}
+function saveCloudConfig(cfg){
+  try{ localStorage.setItem('ledger_cloud_config', JSON.stringify(cfg)); return true; }catch(e){ return false; }
+}
+function clearCloudConfig(){
+  try{ localStorage.removeItem('ledger_cloud_config'); return true; }catch(e){ return false; }
+}
+async function initCloudSync(){
+  const cfg = loadCloudConfig();
+  if(!cfg || !cfg.firebaseConfig || !cfg.householdId) return false;
+  try{
+    if(!firebase.apps || !firebase.apps.length){ firebase.initializeApp(cfg.firebaseConfig); }
+    const db = firebase.firestore();
+    firestoreDoc = db.collection('households').doc(cfg.householdId);
+    cloudEnabled = true;
+    return true;
+  }catch(e){
+    console.error('Cloud sync init failed', e);
+    cloudEnabled = false;
+    return false;
+  }
+}
+function startCloudListener(){
+  if(!cloudEnabled || !firestoreDoc) return;
+  if(unsubscribeSnapshot) unsubscribeSnapshot();
+  unsubscribeSnapshot = firestoreDoc.onSnapshot(doc=>{
+    if(doc.metadata.hasPendingWrites) return; // our own local write, not yet confirmed — we already have this data
+    const first = !cloudReady;
+    if(first){
+      if(doc.metadata.fromCache) return; // wait for a real answer from the server
+      cloudReady = true; cloudBlocked = false; state.loaded = true;
+      if(!doc.exists){ render(); return; }
+    }
+    if(!doc.exists) return;
+    const data = doc.data();
+    state.transactions = data.transactions || [];
+    state.loans = data.loans || [];
+    state.categories = data.categories || [...DEFAULT_CATEGORIES];
+    state.settings = data.settings || state.settings;
+    state.loans.forEach(l=>{ if(!l.snapshots) l.snapshots = []; });
+    ensureSettingsDefaults();
+    if(first) runMigrations();
+    render();
+    if(!suppressNextSnapshot) showToast('Synced from cloud');
+    suppressNextSnapshot = false;
+  }, err=>{
+    console.error('Cloud sync error', err);
+    showToast('Cloud sync error — check your connection');
+  });
+}
+async function cloudSaveAll(){
+  if(!cloudEnabled || !firestoreDoc || !cloudReady) return false;
+  try{
+    suppressNextSnapshot = true;
+    await firestoreDoc.set({
+      transactions: state.transactions,
+      loans: state.loans,
+      categories: state.categories,
+      settings: state.settings,
+      updatedAt: Date.now()
+    });
+    return true;
+  }catch(e){
+    console.error('Cloud save failed', e);
+    showToast('Cloud save failed — check your connection');
+    return false;
+  }
+}
+
+let rangeFrom=null, rangeTo=null;
+function dateStr(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function todayStr(){ return dateStr(new Date()); } /* local date — toISOString() is UTC and shows yesterday in Sydney until ~11am */
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function fmt(n){ n = Number(n)||0; const neg = n<0; n=Math.abs(n); return (neg?'-':'')+'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function monthKey(d){ return d.slice(0,7); }
+function monthLabel(k){ const [y,m]=k.split('-'); return new Date(y,m-1,1).toLocaleDateString(undefined,{month:'short',year:'numeric'}); }
+function showToast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1800); }
+function showConfirm(message, onYes, yesLabel){
+  const overlay = document.getElementById('confirmOverlay');
+  document.getElementById('confirmMsg').textContent = message;
+  const yesBtn = document.getElementById('confirmYes');
+  yesBtn.textContent = yesLabel || 'Delete';
+  overlay.classList.add('show');
+  const cleanup = ()=> overlay.classList.remove('show');
+  yesBtn.onclick = ()=>{ cleanup(); onYes(); };
+  document.getElementById('confirmNo').onclick = cleanup;
+}
+
+/* Floating recompute button (always reachable; adjustments also recompute automatically on every save) */
+(function(){
+  const fab = document.getElementById('fabRecompute');
+  if(!fab) return;
+  fab.onclick = async ()=>{
+    if(!state.loaded) return;
+    fab.classList.remove('spin'); void fab.offsetWidth; fab.classList.add('spin');
+    const r = recomputeCheckpoints();
+    await saveTransactions();
+    showToast(r.changed ? `Recomputed: ${r.changed} adjustment${r.changed===1?'':'s'} updated` : 'All adjustments already up to date');
+    render();
+  };
+})();
+
+/* ============ STORAGE ============ */
+async function runMigrations(){
+  let migrated = false;
+  state.transactions.forEach(t=>{
+    if(t.type==='lottery_expense'){ t.type='expense'; t.category='Lottery'; migrated=true; }
+    if(t.type==='lottery_income'){ t.type='income'; t.category='Lottery'; migrated=true; }
+  });
+  state.transactions.forEach(t=>{
+    if(!t.isBalanceCheckpoint && typeof t.notes==='string' && t.notes.indexOf('Auto-added to reconcile')===0){
+      t.isBalanceCheckpoint = true;
+      t.checkpointBalance = calcBankBalanceAsOf(t.date);
+      migrated = true;
+    }
+  });
+  ['Other Income','Other Expense','Lottery'].forEach(c=>{ if(!state.categories.includes(c)) state.categories.push(c); });
+  if(migrated) await saveTransactions();
+}
+async function cloudLoadOnce(){
+  try{
+    const snap = await firestoreDoc.get();
+    if(snap.exists){
+      const data = snap.data();
+      state.transactions = data.transactions || [];
+      state.loans = data.loans || [];
+      state.categories = data.categories || [...DEFAULT_CATEGORIES];
+      state.settings = data.settings || state.settings;
+      ensureSettingsDefaults();
+      return 'ok';
+    }
+    if(!snap.metadata || !snap.metadata.fromCache) return 'empty';
+  }catch(e){ console.error('Cloud load failed', e); }
+  return 'error';
+}
+async function loadState(){
+  const cloudCfg = loadCloudConfig();
+  if(cloudCfg && cloudCfg.firebaseConfig && cloudCfg.householdId){
+    const ok = await initCloudSync();
+    if(ok){
+      const result = await cloudLoadOnce();
+      if(result==='error'){
+        cloudBlocked = true;
+        startCloudListener(); // loads by itself if the connection comes back
+        render();
+        return;
+      }
+      cloudReady = true;
+      if(result==='empty'){
+        state.transactions = [];
+        state.loans = [];
+        state.categories = [...DEFAULT_CATEGORIES];
+        state.settings = defaultSettings();
+      }
+      ensureSettingsDefaults();
+      state.loans.forEach(l=>{ if(!l.snapshots) l.snapshots = []; });
+      await runMigrations();
+      state.loaded = true;
+      startCloudListener();
+      render();
+      return;
+    }
+    showToast('Could not connect to cloud sync — using local data instead');
+  }
+  try{ const r = await storage.get('transactions'); state.transactions = r? JSON.parse(r.value): []; }catch(e){ state.transactions=[]; }
+  try{ const r = await storage.get('loans'); state.loans = r? JSON.parse(r.value): []; }catch(e){ state.loans=[]; }
+  try{ const r = await storage.get('settings'); state.settings = r? JSON.parse(r.value): defaultSettings(); }catch(e){ state.settings=defaultSettings(); }
+  try{
+    const r = await storage.get('categories');
+    const parsed = r? JSON.parse(r.value): [...DEFAULT_CATEGORIES];
+    state.categories = Array.isArray(parsed) ? parsed : Array.from(new Set([...(parsed.expense||[]), ...(parsed.income||[])]));
+  }catch(e){ state.categories = [...DEFAULT_CATEGORIES]; }
+  ensureSettingsDefaults();
+  state.loans.forEach(l=>{ if(!l.snapshots) l.snapshots = []; });
+  await runMigrations();
+  state.loaded = true;
+  render();
+}
+/* ============ BACKUP REMINDER ============ */
+function defaultSettings(){
+  return {
+    bankOpeningBalance:0, bankOpeningDate:'1970-01-01', bankSnapshots:[],
+    backupReminder: {enabled:false, mode:'monthly', dayOfMonth:1, intervalDays:30},
+    lastBackupDate: null,
+    backupDismissedDate: null
+  };
+}
+function ensureSettingsDefaults(){
+  if(!state.settings) state.settings = defaultSettings();
+  if(!state.settings.bankSnapshots) state.settings.bankSnapshots = [];
+  if(!state.settings.backupReminder) state.settings.backupReminder = {enabled:false, mode:'monthly', dayOfMonth:1, intervalDays:30};
+  if(state.settings.lastBackupDate===undefined) state.settings.lastBackupDate = null;
+  if(state.settings.backupDismissedDate===undefined) state.settings.backupDismissedDate = null;
+}
+/* Returns the most recent date (YYYY-MM-DD) by which a backup should have
+   happened, given current settings — or null if reminders are off. */
+function backupTriggerDate(){
+  const r = state.settings.backupReminder;
+  if(!r || !r.enabled) return null;
+  const today = todayStr();
+  if(r.mode==='monthly'){
+    const day = Math.min(Math.max(parseInt(r.dayOfMonth,10)||1,1),28);
+    const now = new Date(today+'T00:00:00');
+    let trigger = new Date(now.getFullYear(), now.getMonth(), day);
+    if(trigger > now) trigger = new Date(now.getFullYear(), now.getMonth()-1, day);
+    return dateStr(trigger);
+  }
+  const days = Math.max(1, parseInt(r.intervalDays,10)||30);
+  if(!state.settings.lastBackupDate) return today;
+  const last = new Date(state.settings.lastBackupDate+'T00:00:00');
+  const trigger = new Date(last); trigger.setDate(trigger.getDate()+days);
+  return dateStr(trigger);
+}
+function isBackupDue(){
+  const trigger = backupTriggerDate();
+  if(trigger===null) return false;
+  const today = todayStr();
+  if(trigger > today) return false;
+  const last = state.settings.lastBackupDate;
+  if(last && last >= trigger) return false;
+  return true;
+}
+function shouldShowBackupBanner(){
+  if(!isBackupDue()) return false;
+  return state.settings.backupDismissedDate !== todayStr();
+}
+function backupReminderDescription(){
+  const r = state.settings.backupReminder;
+  if(!r || !r.enabled) return '';
+  if(r.mode==='monthly') return `Reminder set for day ${r.dayOfMonth} of each month.`;
+  return `Reminder set for every ${r.intervalDays} day${r.intervalDays===1?'':'s'} since your last backup.`;
+}
+function backupBannerHtml(){
+  if(!shouldShowBackupBanner()) return '';
+  const last = state.settings.lastBackupDate;
+  const lastText = last ? `Last backup: ${last}.` : `You haven't backed up yet.`;
+  return `<div class="backup-banner" id="backupBanner">
+    <div class="backup-banner-text">
+      <strong>Time to back up your ledger</strong>
+      <div class="subnote" style="margin-top:3px;">${lastText} ${backupReminderDescription()}</div>
+    </div>
+    <div class="backup-banner-actions">
+      <button class="btn" type="button" id="backupBannerDownloadBtn">Download now</button>
+      <button class="btn btn-ghost" type="button" id="backupBannerDismissBtn">Not now</button>
+    </div>
+  </div>`;
+}
+function backupReminderModeFieldsHtml(r){
+  return r.mode==='monthly'
+    ? `<div class="field"><label>Day of month</label><input type="number" name="dayOfMonth" min="1" max="28" value="${r.dayOfMonth||1}"></div>`
+    : `<div class="field"><label>Days since last backup</label><input type="number" name="intervalDays" min="1" value="${r.intervalDays||30}"></div>`;
+}
+function downloadJsonBackup(){
+  const data = JSON.stringify({transactions:state.transactions, loans:state.loans, settings:state.settings, categories:state.categories}, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'ledger-backup-'+todayStr()+'.json';
+  a.click(); URL.revokeObjectURL(url);
+}
+function downloadCsvBackup(){
+  const csvField = v=>{
+    const s = String(v==null? '' : v);
+    return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
+  };
+  const lines = ['date,type,category,amount,notes,loan_name,principal'];
+  sortedTx().forEach(t=>{
+    const loan = t.loanId ? state.loans.find(l=>l.id===t.loanId) : null;
+    lines.push([
+      csvField(t.date),
+      csvField(t.type),
+      csvField(t.category||''),
+      csvField(t.amount),
+      csvField(t.notes||''),
+      csvField(loan? loan.name : ''),
+      csvField(t.type==='loan_payment' && t.principal!=null ? t.principal : '')
+    ].join(','));
+  });
+  const blob = new Blob([lines.join('\n')], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'ledger-transactions-'+todayStr()+'.csv';
+  a.click(); URL.revokeObjectURL(url);
+}
+
+/* Re-derives every balance-checkpoint adjustment, in date order, from each checkpoint's stored target balance.
+   Runs automatically on every transaction save so adjustments never go stale. Ids are preserved (no churn),
+   and a checkpoint that currently matches exactly is kept as a hidden $0 entry so its target survives. */
+let _recomputingCheckpoints = false;
+function recomputeCheckpoints(){
+  if(_recomputingCheckpoints) return {total:0, changed:0};
+  const cps = state.transactions.filter(t=>t.isBalanceCheckpoint);
+  if(!cps.length) return {total:0, changed:0};
+  _recomputingCheckpoints = true;
+  try{
+    const before = {};
+    cps.forEach(t=>{ before[t.id] = t.type+'|'+(t.amount||0)+'|'+t.date; });
+    const targets = cps.map(t=>({...t, balance:Number(t.checkpointBalance)||0}))
+      .sort((a,b)=> a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+    state.transactions = state.transactions.filter(t=>!t.isBalanceCheckpoint);
+    let changed = 0;
+    targets.forEach(cp=>{
+      const diff = cp.balance - calcBankBalanceAsOf(cp.date);
+      const matched = Math.abs(diff) < 0.005;
+      const tx = {
+        id: cp.id, date: cp.date,
+        type: diff>0 ? 'income' : (matched ? 'income' : 'expense'),
+        category: diff>0 || matched ? 'Other Income' : 'Other Expense',
+        amount: matched ? 0 : Math.round(Math.abs(diff)*100)/100,
+        notes: cp.notes || ('Auto-added to reconcile to target balance of '+fmt(cp.balance)),
+        isBalanceCheckpoint: true,
+        checkpointBalance: cp.balance
+      };
+      if(before[cp.id] !== tx.type+'|'+tx.amount+'|'+tx.date) changed++;
+      state.transactions.push(tx);
+    });
+    return {total:targets.length, changed};
+  } finally { _recomputingCheckpoints = false; }
+}
+async function saveTransactions(){ try{ recomputeCheckpoints(); }catch(e){ console.error('Checkpoint recompute failed', e); } try{ await storage.set('transactions', JSON.stringify(state.transactions)); }catch(e){ showToast('Save failed — try again'); } if(cloudEnabled) cloudSaveAll(); }
+async function saveLoans(){ try{ await storage.set('loans', JSON.stringify(state.loans)); }catch(e){ showToast('Save failed — try again'); } if(cloudEnabled) cloudSaveAll(); }
+async function saveSettings(){
+  /* Opening balance / plain bank checkpoints feed the reconcile adjustments, so refresh those too. */
+  try{ const r = recomputeCheckpoints(); if(r.changed) await storage.set('transactions', JSON.stringify(state.transactions)); }catch(e){ console.error('Checkpoint recompute failed', e); }
+  try{ await storage.set('settings', JSON.stringify(state.settings)); }catch(e){ showToast('Save failed — try again'); } if(cloudEnabled) cloudSaveAll(); }
+async function saveCategories(){ try{ await storage.set('categories', JSON.stringify(state.categories)); }catch(e){ showToast('Save failed — try again'); } if(cloudEnabled) cloudSaveAll(); }
+
+async function addTransaction(tx){ tx.id = uid(); state.transactions.push(tx); entryDraft=null; await saveTransactions(); showToast('Entry saved'); currentTab='dashboard'; render(); }
+async function deleteTransaction(id){ state.transactions = state.transactions.filter(t=>t.id!==id); await saveTransactions(); render(); }
+async function addLoan(loan){ loan.id = uid(); state.loans.push(loan); await saveLoans(); render(); }
+async function deleteLoan(id){ state.loans = state.loans.filter(l=>l.id!==id); await saveLoans(); render(); }
+
+/* ============ DERIVED DATA ============ */
+function cashDelta(t){
+  if(t.type==='income'||t.type==='rental_income'||t.type==='lottery_income') return t.amount;
+  if(t.type==='expense'||t.type==='loan_payment'||t.type==='lottery_expense') return -t.amount;
+  return 0;
+}
+function sortedTx(){ return state.transactions.filter(t=>!(t.isBalanceCheckpoint && !t.amount)).sort((a,b)=> a.date.localeCompare(b.date) || a.id.localeCompare(b.id)); }
+
+/* Merge opening balance + checkpoints + transactions into one chronological
+   timeline. A checkpoint resets the running balance to a known value (so you
+   can enter "balance was $X on this date" instead of re-entering years of
+   old transactions), and everything after it accumulates normally on top. */
+function mergeTimeline(openingDate, openingBalance, checkpoints, txEvents){
+  const items = [];
+  items.push({date:openingDate||'', rank:0, kind:'snapshot', balance:Number(openingBalance)||0, label:'Opening balance'});
+  (checkpoints||[]).forEach(c=> items.push({date:c.date, rank:0, kind:'snapshot', balance:Number(c.balance)||0, label:'Balance checkpoint', cpId:c.id}));
+  (txEvents||[]).forEach(e=> items.push({date:e.date, rank:1, kind:'tx', delta:e.delta, label:e.label, id:e.id}));
+  items.sort((a,b)=> a.date.localeCompare(b.date) || a.rank-b.rank);
+  let bal = 0;
+  const rows = [];
+  for(const it of items){
+    if(it.kind==='snapshot'){ bal = it.balance; rows.push({date:it.date, label:it.label, delta:0, balance:bal, checkpoint:true, cpId:it.cpId}); }
+    else { bal += it.delta; rows.push({date:it.date, label:it.label, delta:it.delta, balance:bal, id:it.id}); }
+  }
+  return rows;
+}
+function bankTimeline(){
+  const events = sortedTx().map(t=>({date:t.date, delta:cashDelta(t), label:describeTx(t), id:t.id}));
+  return mergeTimeline(state.settings.bankOpeningDate, state.settings.bankOpeningBalance, state.settings.bankSnapshots, events);
+}
+function calcBankBalanceAsOf(date){
+  const tl = bankTimeline();
+  let bal = tl.length ? tl[0].balance : 0;
+  for(const row of tl){ if(row.date <= date) bal = row.balance; else break; }
+  return bal;
+}
+function loanTimeline(loan){
+  const events = sortedTx().filter(t=>t.type==='loan_payment' && t.loanId===loan.id).map(t=>{
+    const principal = (t.principal!==undefined && t.principal!==null && t.principal!=='') ? Number(t.principal) : null;
+    const label = principal!==null
+      ? `Payment ${fmt(t.amount)} (principal ${fmt(principal)})`
+      : `Payment ${fmt(t.amount)} (principal/interest split unknown — balance unchanged, relying on checkpoints)`;
+    return {date:t.date, delta: principal!==null ? -principal : 0, label, id:t.id};
+  });
+  return mergeTimeline(loan.startDate, loan.openingBalance, loan.snapshots, events);
+}
+function loanBalance(loan){
+  const tl = loanTimeline(loan);
+  return tl.length? tl[tl.length-1].balance : (Number(loan.openingBalance)||0);
+}
+function loanBalanceAsOf(loan, date){
+  const tl = loanTimeline(loan);
+  let bal = tl.length ? tl[0].balance : (Number(loan.openingBalance)||0);
+  for(const row of tl){ if(row.date<=date) bal = row.balance; else break; }
+  return bal;
+}
+function totalLoanBalanceAsOf(date){
+  return state.loans.reduce((s,l)=>s+loanBalanceAsOf(l,date),0);
+}
+function netWorthAsOf(date){
+  return calcBankBalanceAsOf(date) - totalLoanBalanceAsOf(date);
+}
+function loanInterestPeriods(loan){
+  const snaps = [{date: loan.startDate || '1970-01-01', balance: Number(loan.openingBalance)||0}, ...(loan.snapshots||[])]
+    .filter(s=>s.date)
+    .sort((a,b)=>a.date.localeCompare(b.date));
+  const dedup = [];
+  snaps.forEach(s=>{ if(dedup.length && dedup[dedup.length-1].date===s.date) dedup[dedup.length-1]=s; else dedup.push(s); });
+  const periods = [];
+  for(let i=0;i<dedup.length-1;i++){
+    const start = dedup[i], end = dedup[i+1];
+    const payments = state.transactions.filter(t=>t.type==='loan_payment' && t.loanId===loan.id && t.date>start.date && t.date<=end.date);
+    const totalPaid = payments.reduce((s,t)=>s+t.amount,0);
+    const principal = start.balance - end.balance;
+    const interest = totalPaid - principal;
+    const days = Math.max(1, (new Date(end.date) - new Date(start.date))/86400000);
+    periods.push({from:start.date, to:end.date, days, totalPaid, principal, interest, startBalance:start.balance, endBalance:end.balance});
+  }
+  return periods;
+}
+/* Principal/interest split of a period's payments, as percentages of what was paid (null when not meaningful). */
+function periodSplit(p){
+  if(!p || p.totalPaid<=0 || p.interest<0 || p.principal<0) return null;
+  const pp = p.principal/p.totalPaid*100;
+  return {p:pp, i:100-pp};
+}
+function fmtPct(x){ return (Math.round(x*10)/10).toFixed(x>=10||x===0?0:1)+'%'; }
+/* Annualized interest rate implied by one period: interest / average balance, scaled to a year. Only trusted for short periods. */
+function periodRate(p){
+  if(!p || p.interest<=0 || p.days>70) return null;
+  const avg = (p.startBalance + p.endBalance)/2;
+  if(avg<=0) return null;
+  return p.interest/avg*365/p.days*100;
+}
+function describeTx(t){
+  const meta = TYPE_META[t.type];
+  if(t.type==='loan_payment'){ const l=state.loans.find(x=>x.id===t.loanId); return 'Loan payment — '+(l?l.name:'Unknown loan'); }
+  if(t.type==='rental_income'){ const l=state.loans.find(x=>x.id===t.loanId); return 'Rental income — '+(l?l.name:'Unlinked property'); }
+  if(t.category) return meta.label+' — '+t.category;
+  return meta.label;
+}
+function monthlyTotals(){
+  const map = {};
+  for(const t of state.transactions){
+    const mk = monthKey(t.date);
+    if(!map[mk]) map[mk] = {income:0, expense:0};
+    const d = cashDelta(t);
+    if(d>=0) map[mk].income += d; else map[mk].expense += -d;
+  }
+  return Object.keys(map).sort().map(k=>({month:k, ...map[k], net: map[k].income-map[k].expense}));
+}
+function monthlyCategoryMap(){
+  const income = {}, expense = {};
+  for(const t of state.transactions){
+    let cat, bucket;
+    if(t.type==='income' || t.type==='expense'){
+      if(!t.category) continue;
+      cat = t.category;
+      bucket = t.type==='income' ? income : expense;
+    } else if(t.type==='rental_income'){
+      const loan = t.loanId ? state.loans.find(l=>l.id===t.loanId) : null;
+      cat = (loan? loan.name : 'Unlinked property') + ' Rental';
+      bucket = income;
+    } else if(t.type==='loan_payment'){
+      const loan = t.loanId ? state.loans.find(l=>l.id===t.loanId) : null;
+      cat = (loan? loan.name : 'Unlinked loan') + ' Payment';
+      bucket = expense;
+    } else {
+      continue;
+    }
+    const mk = monthKey(t.date);
+    if(!bucket[mk]) bucket[mk] = {};
+    bucket[mk][cat] = (bucket[mk][cat]||0) + t.amount;
+  }
+  return {income, expense};
+}
+function transposeToCategory(monthMap){
+  // monthMap: {month: {cat: amt}} -> {cat: {month: amt}}
+  const byCat = {};
+  for(const mk in monthMap){ for(const cat in monthMap[mk]){ if(!byCat[cat]) byCat[cat] = {}; byCat[cat][mk] = monthMap[mk][cat]; } }
+  return byCat;
+}
+function aggregateToYearly(monthMap){
+  const yearMap = {};
+  Object.entries(monthMap).forEach(([mk,cats])=>{
+    const yr = mk.slice(0,4);
+    if(!yearMap[yr]) yearMap[yr] = {};
+    Object.entries(cats).forEach(([cat,val])=>{ yearMap[yr][cat] = (yearMap[yr][cat]||0)+val; });
+  });
+  return yearMap;
+}
+function seg(attr, opts, cur){ return `<div class="seg">${opts.map(([v,l])=>`<button type="button" class="${cur===v?'active':''}" data-${attr}="${v}">${l}</button>`).join('')}</div>`; }
+const signed = n=>(n>=0?'+':'')+fmt(n);
+const tone = n=>n>=0?'var(--income)':'var(--expense)';
+function reportCategories(){
+  const today=todayStr();
+  catMonth=catMonth||today.slice(0,7); catYear=catYear||today.slice(0,4); rangeFrom=rangeFrom||today.slice(0,8)+'01'; rangeTo=rangeTo||today;
+  const [from,to] = catPeriod==='month' ? [catMonth+'-01',catMonth+'-31'] : catPeriod==='year' ? [catYear+'-01-01',catYear+'-12-31'] : [rangeFrom,rangeTo];
+  const sum = computeRangeSummary(from,to), maps = monthlyCategoryMap();
+  const picker = catPeriod==='range'
+    ? `<div class="pick"><input type="date" data-from value="${rangeFrom}" aria-label="From"><input type="date" data-to value="${rangeTo}" aria-label="To"></div>`
+    : `<div class="pick"><button type="button" class="btn btn-ghost" data-step="-1" aria-label="Previous">‹</button><strong>${catPeriod==='month'?monthLabel(catMonth):catYear}</strong><button type="button" class="btn btn-ghost" data-step="1" aria-label="Next">›</button></div>`;
+  const history = (side,cat)=>{
+    const src = histBy==='year' ? aggregateToYearly(maps[side]) : maps[side];
+    const rows = Object.keys(src).filter(k=>src[k][cat]!==undefined).sort().reverse();
+    const max = Math.max(...rows.map(k=>src[k][cat]),1);
+    return `<div class="hist">${seg('hist',[['month','By month'],['year','By year']],histBy)}${rows.map(k=>`<div class="barrow"><div class="barname">${histBy==='year'?k:monthLabel(k)}</div><div class="bartrack"><div class="barfill" style="width:${src[k][cat]/max*100}%;background:var(--${side})"></div></div><div class="barval">${fmt(src[k][cat])}</div></div>`).join('')}</div>`;
+  };
+  const list = (side,title,rows,other,total)=>{
+    const max=Math.max(...rows.map(r=>r[1]),1), otherMap=Object.fromEntries(other);
+    return `<div class="card"><h3>${title}</h3>${rows.length?rows.map(([cat,val])=>{
+      const key=side+'|'+cat, o=otherMap[cat];
+      return `<button type="button" class="catline" data-cat="${escapeHtml(key).replace(/"/g,'&quot;')}"><span>${escapeHtml(cat)}${side==='income'&&total?` <small>${fmtPct(val/total*100)}</small>`:''}</span><span class="mono" style="color:var(--${side})">${fmt(val)}</span><i style="width:${val/max*100}%;background:var(--${side})"></i>${o?`<small class="net">net ${signed(side==='income'?val-o:o-val)}</small>`:''}</button>${catOpen===key?history(side,cat):''}`;
+    }).join(''):'<div class="empty">Nothing in this period.</div>'}</div>`;
+  };
+  const big = (type,title)=>{
+    const all = state.transactions.filter(t=>t.type===type && t.amount && t.date>=from && t.date<=to).sort((a,b)=>b.amount-a.amount);
+    return `<h4>${title}</h4>${all.length?`<table><tbody>${all.slice(0,bigAll?15:5).map(t=>`<tr><td>${t.date}</td><td>${escapeHtml(t.category||'')}</td><td class="amt">${fmt(t.amount)}</td></tr>`).join('')}</tbody></table>`:'<div class="subnote">None.</div>'}`;
+  };
+  return `${seg('period',[['month','Month'],['year','Year'],['range','Range']],catPeriod)}${picker}
+  <div class="trio"><div>Income<b style="color:var(--income)">${fmt(sum.totalIncome)}</b></div><div>Expense<b style="color:var(--expense)">${fmt(sum.totalExpense)}</b></div><div>Net<b style="color:${tone(sum.net)}">${signed(sum.net)}</b></div></div>
+  ${list('income','Income',sum.incomeCats,sum.expenseCats,sum.totalIncome)}
+  ${list('expense','Expense',sum.expenseCats,sum.incomeCats,sum.totalExpense)}
+  <div class="card"><h3>Biggest transactions</h3>${big('income','Income')}${big('expense','Expense')}<button type="button" class="btn btn-ghost" data-big style="margin-top:12px">${bigAll?'Show less':'Show more'}</button></div>`;
+}
+function investmentPositions(){
+  const invLoans = state.loans.filter(l=>l.type==='investment');
+  const result = {};
+  for(const l of invLoans){
+    const monthMap = {};
+    for(const t of state.transactions){
+      if(t.loanId!==l.id) continue;
+      const mk = monthKey(t.date);
+      if(!monthMap[mk]) monthMap[mk] = {rental:0, payment:0};
+      if(t.type==='rental_income') monthMap[mk].rental += t.amount;
+      if(t.type==='loan_payment') monthMap[mk].payment += t.amount;
+    }
+    result[l.id] = {loan:l, months: Object.keys(monthMap).sort().map(k=>({month:k, ...monthMap[k], net: monthMap[k].rental - monthMap[k].payment}))};
+  }
+  return result;
+}
+function lotteryTotals(){
+  const isLottery = t => t.category==='Lottery' && (t.type==='income' || t.type==='expense');
+  const income = state.transactions.filter(t=>isLottery(t) && t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const expense = state.transactions.filter(t=>isLottery(t) && t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const monthMap={};
+  for(const t of state.transactions){
+    if(!isLottery(t)) continue;
+    const mk = monthKey(t.date);
+    if(!monthMap[mk]) monthMap[mk]={income:0,expense:0};
+    if(t.type==='income') monthMap[mk].income += t.amount; else monthMap[mk].expense += t.amount;
+  }
+  return {income, expense, net:income-expense, months: Object.keys(monthMap).sort().map(k=>({month:k,...monthMap[k], net: monthMap[k].income-monthMap[k].expense}))};
+}
+
+/* ============ RENDER: SHELL ============ */
+function render(){
+  renderNav();
+  const main = document.getElementById('main');
+  if(!state.loaded){
+    if(!cloudBlocked){ main.innerHTML = '<div class="empty">Loading your ledger…</div>'; return; }
+    main.innerHTML = `<div class="card"><h3>Can't reach cloud sync</h3><p>Your shared ledger didn't load, so nothing can be edited or saved. Check your connection and retry.</p><div class="row"><button type="button" class="btn" id="cloudRetry">Retry</button><button type="button" class="btn btn-ghost" id="cloudOff">Disconnect on this device</button></div></div>`;
+    document.getElementById('cloudRetry').onclick = ()=>location.reload();
+    document.getElementById('cloudOff').onclick = ()=>showConfirm('Disconnect this device from cloud sync? It will show only the data stored on this device.', ()=>{ clearCloudConfig(); location.reload(); }, 'Disconnect');
+    return;
+  }
+  let pageHtml = '';
+  if(currentTab==='dashboard') pageHtml = pageDashboard();
+  else if(currentTab==='add') pageHtml = pageAdd();
+  else if(currentTab==='reports') pageHtml = pageReports();
+  else if(currentTab==='loans') pageHtml = pageLoans();
+  main.innerHTML = backupBannerHtml() + pageHtml;
+  attachHandlers();
+}
+function renderNav(){
+  const html = NAV.map(n=>`<div class="navitem ${currentTab===n.id?'active':''}" data-nav="${n.id}"><span class="navdot"></span>${n.label}</div>`).join('');
+  document.getElementById('navlist').innerHTML = html;
+  document.getElementById('bottomnav').innerHTML = html;
+  document.querySelectorAll('[data-nav]').forEach(el=>{
+    el.onclick = ()=>{ currentTab = el.dataset.nav; entryDraft=null; if(currentTab==='reports') reportTab='overview'; if(currentTab==='add') editingTxId=null; if(currentTab==='loans'){ editingLoanId=null; editingCheckpoint=null; } render(); window.scrollTo(0,0); };
+  });
+}
+
+/* ============ PAGE: DASHBOARD ============ */
+function pageDashboard(){
+  const allTx = sortedTx().reverse();
+  if(!allTx.length){
+    return `<div class="pagehead"><h2>Transactions</h2><p>Everything you've entered, most recent first</p></div>
+    <div class="card"><div class="empty">No entries yet. Add your first one from "Add Entry".</div></div>`;
+  }
+  const yearMap = {};
+  const bal={}, rows=[];
+  bankTimeline().reverse().forEach(r=>{
+    if(r.id){ bal[r.id]=r.balance; const t=state.transactions.find(x=>x.id===r.id); if(t) rows.push(t); }
+    else if(r.cpId || r.balance) rows.push({snap:r, date:r.date});
+  });
+  rows.forEach(t=>{ const yr = (t.date||'').slice(0,4) || 'Unknown'; if(!yearMap[yr]) yearMap[yr]=[]; yearMap[yr].push(t); });
+  const years = Object.keys(yearMap).sort().reverse();
+  return `
+  <div class="pagehead"><h2>Transactions</h2><p>Everything you've entered, most recent first</p></div>
+  <div class="row" style="margin-bottom:16px; gap:8px;">
+    <button class="btn btn-ghost" type="button" data-expandall="1" data-expandscope="txGroups" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Expand all years</button>
+    <button class="btn btn-ghost" type="button" data-expandall="0" data-expandscope="txGroups" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Collapse all years</button>
+  </div>
+  <div class="card" id="txGroups">
+  ${years.map((yr,i)=>`<details class="monthgroup" ${i===0?'open':''}>
+    <summary><span class="mgcaret">▸</span><span class="mglabel">${yr}</span><span class="mgtotal">${yearMap[yr].filter(t=>!t.snap).length} entries</span></summary>
+    <div class="monthbody">${renderTxTable(yearMap[yr], true, bal)}</div>
+  </details>`).join('')}
+  </div>
+  `;
+}
+function editDeleteButtons(t){
+  if(t.isBalanceCheckpoint) return `<button class="delbtn" data-editcheckpoint="banktx::${t.id}" title="Edit balance">✎</button><button class="delbtn" data-del="${t.id}" title="Delete">✕</button>`;
+  return `<button class="delbtn" data-edittx="${t.id}" title="Edit">✎</button><button class="delbtn" data-del="${t.id}" title="Delete">✕</button>`;
+}
+function renderTxTable(list, deletable, bal){
+  return `<table><thead><tr><th>Date</th><th>Detail</th><th class="amt">Amount</th>${deletable?'<th class="col-act"></th>':''}</tr></thead><tbody>
+  ${list.map(t=>{
+    if(t.snap) return `<tr class="snap"><td colspan="4">${t.date} · ${t.snap.label} · ${fmt(t.snap.balance)} ${t.snap.cpId?`<button class="delbtn" data-editcheckpoint="bank::${t.snap.cpId}" title="Edit">✎</button>`:''}</td></tr>`;
+    const meta = TYPE_META[t.type];
+    const d = cashDelta(t);
+    return `<tr>
+      <td style="white-space:nowrap;">${t.date}<div style="margin-top:4px;"><span class="tag ${meta.tag}">${meta.label}</span></div></td>
+      <td>${describeTx(t)}${t.notes?' <span style="color:var(--muted)">— '+escapeHtml(t.notes)+'</span>':''}</td>
+      <td class="amt ${d>=0?'pos':'neg'}" style="color:${d>=0?'var(--income)':'var(--expense)'}">${d>=0?'+':''}${fmt(d)}${bal?`<div class="balline">Balance ${fmt(bal[t.id])}</div>`:''}${deletable?`<div class="acts-m">${editDeleteButtons(t)}</div>`:''}</td>
+      ${deletable?`<td class="col-act" style="white-space:nowrap;">${editDeleteButtons(t)}</td>`:''}
+    </tr>`;
+  }).join('')}
+  </tbody></table>`;
+}
+
+/* ---- Amount fields accept simple maths: 12.50+7.25, 3*4.5, (10+5)/3, 2x3, 100-15 ---- */
+function evalExpr(str){
+  const src = String(str).replace(/[$,\s]/g,'').replace(/[×xX]/g,'*').replace(/÷/g,'/').replace(/[−–]/g,'-');
+  if(!src || /[^0-9.+\-*/()]/.test(src)) return null;
+  let i = 0;
+  const peek = ()=>src[i];
+  function number(){
+    const m = /^\d*\.?\d+|^\d+\.?/.exec(src.slice(i));
+    if(!m) throw 0; i += m[0].length; return parseFloat(m[0]);
+  }
+  function factor(){
+    if(peek()==='-'){ i++; return -factor(); }
+    if(peek()==='+'){ i++; return factor(); }
+    if(peek()==='('){ i++; const v = expr(); if(peek()!==')') throw 0; i++; return v; }
+    return number();
+  }
+  function term(){
+    let v = factor();
+    while(peek()==='*' || peek()==='/'){
+      const op = src[i++]; const r = factor();
+      if(op==='/'){ if(r===0) throw 0; v /= r; } else v *= r;
+    }
+    return v;
+  }
+  function expr(){
+    let v = term();
+    while(peek()==='+' || peek()==='-'){ const op = src[i++]; const r = term(); v = op==='+' ? v+r : v-r; }
+    return v;
+  }
+  try{
+    const v = expr();
+    if(i!==src.length || !isFinite(v)) return null;
+    return Math.round(v*100)/100;
+  }catch(e){ return null; }
+}
+function hasOperator(str){ return /[+*/×xX÷()]|.-/.test(String(str).replace(/\s/g,'')); }
+function showCalcResult(inp){
+  const out = inp.parentElement.querySelector('.calc-res'); if(!out) return;
+  const v = inp.value.trim();
+  if(v && hasOperator(v)){
+    const r = evalExpr(v);
+    out.textContent = r===null ? '' : '= ' + fmt(r);
+  } else out.textContent = '';
+}
+function settleCalcInput(inp){
+  const v = inp.value.trim();
+  if(v && hasOperator(v)){
+    const r = evalExpr(v);
+    if(r!==null) inp.value = String(r);
+  }
+  showCalcResult(inp);
+}
+function enhanceCalcInputs(){
+  document.querySelectorAll('input[data-calc]').forEach(inp=>{
+    if(inp.dataset.calcReady) return; inp.dataset.calcReady = '1';
+    const bar = document.createElement('div'); bar.className = 'calc-bar';
+    bar.innerHTML = '<span class="calc-keys"><button type="button" data-op="+">+</button><button type="button" data-op="-">−</button><button type="button" data-op="*">×</button><button type="button" data-op="/">÷</button></span><span class="calc-res"></span>';
+    inp.insertAdjacentElement('afterend', bar);
+    bar.querySelectorAll('button').forEach(btn=>{
+      btn.onmousedown = e=>e.preventDefault();
+      btn.onclick = ()=>{
+        const pos = inp.selectionStart!=null ? inp.selectionStart : inp.value.length;
+        const end = inp.selectionEnd!=null ? inp.selectionEnd : pos;
+        inp.value = inp.value.slice(0,pos) + btn.dataset.op + inp.value.slice(end);
+        inp.focus(); const np = pos+1; try{ inp.setSelectionRange(np,np); }catch(e){}
+        showCalcResult(inp);
+      };
+    });
+    inp.addEventListener('input', ()=>showCalcResult(inp));
+    inp.addEventListener('blur', ()=>settleCalcInput(inp));
+    inp.addEventListener('keydown', e=>{ if(e.key==='Enter') settleCalcInput(inp); });
+    showCalcResult(inp);
+  });
+}
+/* Before any form handler runs, turn typed maths into plain numbers (and reject unreadable amounts). */
+document.addEventListener('submit', e=>{
+  const bad = [];
+  e.target.querySelectorAll('input[data-calc]').forEach(inp=>{
+    const v = inp.value.trim(); if(!v) return;
+    const r = evalExpr(v);
+    if(r===null || (inp.hasAttribute('data-nonneg') && r<0)){ bad.push(inp); return; }
+    inp.value = String(r);
+  });
+  if(bad.length){
+    e.preventDefault(); e.stopImmediatePropagation();
+    showToast("Can't read that amount — use numbers with + − × ÷");
+    bad[0].focus();
+  }
+}, true);
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+function parseCSV(text){
+  const rows = [];
+  let i=0, field='', row=[], inQuotes=false;
+  const pushField = ()=>{ row.push(field); field=''; };
+  const pushRow = ()=>{ rows.push(row); row=[]; };
+  while(i<text.length){
+    const c = text[i];
+    if(inQuotes){
+      if(c==='"'){ if(text[i+1]==='"'){ field+='"'; i+=2; continue; } inQuotes=false; i++; continue; }
+      field+=c; i++; continue;
+    } else {
+      if(c==='"'){ inQuotes=true; i++; continue; }
+      if(c===','){ pushField(); i++; continue; }
+      if(c==='\r'){ i++; continue; }
+      if(c==='\n'){ pushField(); pushRow(); i++; continue; }
+      field+=c; i++; continue;
+    }
+  }
+  if(field.length || row.length){ pushField(); pushRow(); }
+  if(!rows.length) return [];
+  const headers = rows[0].map(h=>h.trim().toLowerCase());
+  return rows.slice(1).filter(r=>r.some(c=>(c||'').trim()!=='')).map(r=>{
+    const obj = {};
+    headers.forEach((h,idx)=> obj[h] = (r[idx]||'').trim());
+    return obj;
+  });
+}
+
+/* ============ PAGE: ADD ENTRY ============ */
+function pageAdd(){
+  const types = Object.keys(TYPE_META).filter(t=>t!=='lottery_expense' && t!=='lottery_income');
+  const invLoans = state.loans;
+  const editing = editingTxId ? state.transactions.find(t=>t.id===editingTxId) : null;
+  const v = (field, fallback)=>{
+    if(entryDraft && entryDraft[field]!==undefined && entryDraft[field]!==null) return entryDraft[field];
+    return editing ? (editing[field] ?? fallback ?? '') : (fallback ?? '');
+  };
+  return `
+  <div class="pagehead"><h2>${editing?'Edit Entry':'Add Entry'}</h2><p>${editing?'Update the details below':'Choose an entry type, then fill in the details'}</p></div>
+  <div class="typegrid">
+    ${types.map(t=>`<div class="typecard ${addType===t?'active':''}" data-type="${t}">${TYPE_META[t].label}</div>`).join('')}
+  </div>
+  <div class="card">
+    <form id="entryForm">
+      <div class="field"><label>Date</label><input type="date" name="date" value="${v('date', todayStr())}" required></div>
+
+      ${addType==='expense' ? `
+        <div class="field"><label>Category</label><select name="category" id="catSelect">${[...state.categories].sort((a,b)=>a.localeCompare(b)).map(c=>`<option ${v("category")===c?"selected":""}>${c}</option>`).join('')}<option value="__new__">+ Add new category…</option></select>
+        <input type="text" name="newCategory" id="newCatInput" placeholder="New category name" style="display:none; margin-top:8px;"></div>
+        <div class="field"><label>Amount</label><input type="text" inputmode="decimal" autocomplete="off" data-calc data-nonneg name="amount" required placeholder="0.00" value="${v('amount')}"></div>
+      ` : ''}
+
+      ${addType==='income' ? `
+        <div class="field"><label>Category</label><select name="category" id="catSelect">${[...state.categories].sort((a,b)=>a.localeCompare(b)).map(c=>`<option ${v("category")===c?"selected":""}>${c}</option>`).join('')}<option value="__new__">+ Add new category…</option></select>
+        <input type="text" name="newCategory" id="newCatInput" placeholder="New category name" style="display:none; margin-top:8px;"></div>
+        <div class="field"><label>Amount</label><input type="text" inputmode="decimal" autocomplete="off" data-calc data-nonneg name="amount" required placeholder="0.00" value="${v('amount')}"></div>
+      ` : ''}
+
+      ${addType==='loan_payment' ? `
+        ${invLoans.length? `
+        <div class="field"><label>Home loan</label><select name="loanId">${invLoans.map(l=>`<option value="${l.id}" ${v('loanId')===l.id?'selected':''}>${l.name} (${l.type==='investment'?'Investment':'Owner-occupied'})</option>`).join('')}</select></div>
+        <div class="field"><label>Amount paid (principal + interest)</label><input type="text" inputmode="decimal" autocomplete="off" data-calc data-nonneg name="amount" required placeholder="0.00" value="${v('amount')}"></div>
+        <div class="field"><label>Principal portion (optional)</label><input type="text" inputmode="decimal" autocomplete="off" data-calc data-nonneg name="principal" placeholder="Leave blank if unknown" value="${v('principal')}">
+        <div class="subnote">Only the principal reduces your loan balance — interest doesn't. If you don't know the split, leave this blank: the payment still counts as an expense, but won't touch the loan balance. Instead, just add a <strong>balance checkpoint</strong> in Loans & Setup once a month with the real balance from your statement — which is exactly what you're already doing, and is the more reliable approach when the split is unknown.</div></div>
+        ` : `<div class="empty">No loans set up yet. Go to <strong>Loans & Setup</strong> to add one first.</div>`}
+      ` : ''}
+
+      ${addType==='rental_income' ? `
+        ${invLoans.filter(l=>l.type==='investment').length? `
+        <div class="field"><label>Investment property (linked loan)</label><select name="loanId">${invLoans.filter(l=>l.type==='investment').map(l=>`<option value="${l.id}" ${v('loanId')===l.id?'selected':''}>${l.name}</option>`).join('')}</select></div>
+        <div class="field"><label>Rental amount received</label><input type="text" inputmode="decimal" autocomplete="off" data-calc data-nonneg name="amount" required placeholder="0.00" value="${v('amount')}"></div>
+        ` : `<div class="empty">No investment-property loans yet. Add one in <strong>Loans & Setup</strong> and tag it "Investment".</div>`}
+      ` : ''}
+
+      <div class="field"><label>Notes (optional)</label><input type="text" name="notes" placeholder="Any extra detail" value="${escapeHtml(v('notes'))}"></div>
+      <div class="row">
+        <button class="btn" type="submit" style="flex:0 0 auto;">${editing?'Save changes':'Save entry'}</button>
+        ${editing?`<button class="btn btn-ghost" type="button" id="cancelEditBtn" style="flex:0 0 auto;">Cancel</button>`:''}
+      </div>
+    </form>
+  </div>
+  `;
+}
+
+/* ============ PAGE: REPORTS ============ */
+function reportOverview(){
+  /* Two full months, newer first. The current month only counts on its last day. */
+  const now=new Date(todayStr()+'T00:00:00'), y=now.getFullYear(), mo=now.getMonth();
+  const done=new Date(y,mo,now.getDate()+1).getDate()===1;
+  const months=[0,1].map(k=>dateStr(new Date(y, mo-(done?0:1)-k, 1)).slice(0,7));
+  const total=m=>{ let i=0,e=0; state.transactions.forEach(t=>{ if(monthKey(t.date)===m){ const c=cashDelta(t); if(c>=0) i+=c; else e-=c; } }); return [i,e,i-e]; };
+  const bals=months.map(m=>{ const bank=calcBankBalanceAsOf(m+'-31'), loan=state.loans.reduce((a,l)=>a+loanBalanceAsOf(l,m+'-31'),0); return [bank,loan,bank-loan]; });
+  const sums=months.map(total);
+  const head=`<thead><tr><th></th>${months.map(m=>`<th class="amt">${monthLabel(m)}</th>`).join('')}</tr></thead>`;
+  const cell=(v,c,f=fmt)=>`<td class="amt" style="color:${c}">${f(v)}</td>`;
+  return `<div class="card"><h3>Month-end balances</h3><table>${head}<tbody>
+  ${['Bank balance','Loan balance','Net worth'].map((n,k)=>`<tr><td>${n}</td>${bals.map(b=>cell(b[k], k===1?'inherit':tone(b[k]))).join('')}</tr>`).join('')}
+  </tbody></table></div>
+  <div class="card"><h3>Income and expense</h3><table>${head}<tbody>
+  ${['Income','Expense','Net'].map((n,k)=>`<tr><td>${n}</td>${sums.map(x=>cell(x[k], k===0?'var(--income)':k===1?'var(--expense)':tone(x[k]), k===2?signed:fmt)).join('')}</tr>`).join('')}
+  </tbody></table></div>` + balanceHistory(months[0]);
+}
+/* Month-end bank, combined loan and net worth up to the latest full month.
+   Loan figures start once every loan has a recorded balance, so the total is never partial or guessed. */
+function balanceHistory(last){
+  const dates=sortedTx().map(t=>t.date);
+  if(!dates.length) return '';
+  const loanFrom=state.loans.map(l=>[l.startDate,...(l.snapshots||[]).map(c=>c.date)].filter(Boolean).sort()[0]||'').sort().pop()||'';
+  const keys=[];
+  for(let d=new Date(dates[0].slice(0,7)+'-01T00:00:00'); dateStr(d).slice(0,7)<=last; d.setMonth(d.getMonth()+1)) keys.push(dateStr(d).slice(0,7));
+  keys.reverse();
+  const row=(label,m)=>{
+    const end=m+'-31', bank=calcBankBalanceAsOf(end), known=loanFrom.slice(0,7)<=m, loan=known?totalLoanBalanceAsOf(end):0;
+    return `<tr><td>${label}</td><td class="amt" style="color:${tone(bank)}">${fmt(bank)}</td><td class="amt">${known?fmt(loan)+state.loans.map(l=>`<div class="lsplit">${escapeHtml(l.name)} ${fmt(loanBalanceAsOf(l,end))}</div>`).join(''):'—'}</td><td class="amt" style="color:${known?tone(bank-loan):'var(--muted)'}">${known?fmt(bank-loan):'—'}</td></tr>`;
+  };
+  const table=(first,rows)=>`<table><thead><tr><th>${first}</th><th class="amt">Bank</th><th class="amt">Loan</th><th class="amt">Net worth</th></tr></thead><tbody>${rows}</tbody></table>`;
+  const years=[...new Set(keys.map(k=>k.slice(0,4)))];
+  const body = balPeriod==='year'
+    ? table('Year', years.map(y=>{ const m=keys.find(k=>k.startsWith(y)); return row(m.endsWith('12')?y:`${y}<div class="pct">to ${monthLabel(m)}</div>`, m); }).join(''))
+    : years.map((y,i)=>`<details class="monthgroup" ${i===0?'open':''}><summary><span class="mgcaret">▸</span><span class="mglabel">${y}</span></summary><div class="monthbody">${table('Month', keys.filter(k=>k.startsWith(y)).map(k=>row(monthLabel(k).split(' ')[0],k)).join(''))}</div></details>`).join('');
+  return `<div class="card"><h3>Balance history</h3>${seg('bals',[['month','Monthly'],['year','Yearly']],balPeriod)}${body||'<div class="empty">No full month yet.</div>'}</div>`;
+}
+function pageReports(){
+  return `<div class="pagehead" style="margin-bottom:12px"><h2>Reports</h2></div>
+  <div class="tabs">${seg('tab',[['overview','Overview'],['spending','Spending'],['loans','Loans'],['health','Health'],['lottery','Lottery']],reportTab)}</div>
+  <div id="reportBody">${renderReportBody()}</div>`;
+}
+function renderReportBody(){
+  if(reportTab==='overview') return reportOverview();
+  if(reportTab==='spending') return seg('spend',[['monthly','Monthly'],['categories','Categories']],spendView) + (spendView==='categories' ? reportCategories()
+    : `<label class="yt"><input type="checkbox" data-yearly ${yearlyOn?'checked':''}> Yearly</label>` + (yearlyOn?reportYearly():reportMonthly()));
+  if(reportTab==='loans') return seg('loanview',[['balances','Balances'],['property','Property']],loanView) + (loanView==='property'?reportProperty():reportLoans());
+  if(reportTab==='health') return reportAverages() + '<h3 class="sec">Reconciliation health</h3>' + reportReconciliation();
+  return reportLottery();
+}
+function reportMonthly(){
+  const rows = monthlyTotals().slice().reverse();
+  if(!rows.length) return '<div class="card"><div class="empty">No data yet.</div></div>';
+  const withBal = rows.map((r,i,arr)=>({...r, eomBal: calcBankBalanceAsOf(r.month+'-31'), _idx:i}));
+  const yearMap = {};
+  withBal.forEach(r=>{ const yr = r.month.slice(0,4); if(!yearMap[yr]) yearMap[yr]=[]; yearMap[yr].push(r); });
+  const years = Object.keys(yearMap).sort().reverse();
+  const rowHtml = (r,i,arr)=>{
+    const prev = withBal[r._idx+1];
+    let trendHtml = '';
+    if(prev){
+      const delta = r.eomBal - prev.eomBal;
+      const arrow = delta>0?'▲':delta<0?'▼':'—';
+      const color = delta>0?'var(--income)':delta<0?'var(--expense)':'var(--muted)';
+      trendHtml = `<div class="monthrow-trend" style="color:${color}">${arrow} ${fmt(Math.abs(delta))} vs previous month</div>`;
+    }
+    return `<div class="monthrow">
+      <div class="monthrow-top"><span class="monthrow-label">${monthLabel(r.month)}</span><span class="monthrow-net" style="color:${r.net>=0?'var(--income)':'var(--expense)'}">${r.net>=0?'+':''}${fmt(r.net)}</span></div>
+      <div class="monthrow-sub"><span style="color:var(--income)">+${fmt(r.income)} income</span><span style="color:var(--expense)">-${fmt(r.expense)} expense</span></div>
+      <div class="monthrow-balance"><span class="bal-label">Bank balance (EOM)</span><span class="bal-val">${fmt(r.eomBal)}</span></div>
+      ${trendHtml}
+    </div>`;
+  };
+  return `
+  <div class="row" style="margin-bottom:16px; gap:8px;">
+    <button class="btn btn-ghost" type="button" data-expandall="1" data-expandscope="reportBody" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Expand all years</button>
+    <button class="btn btn-ghost" type="button" data-expandall="0" data-expandscope="reportBody" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Collapse all years</button>
+  </div>
+  <div class="card"><h3>Monthly net</h3>
+  ${years.map((yr,i)=>`<details class="monthgroup" ${i===0?'open':''}>
+    <summary><span class="mgcaret">▸</span><span class="mglabel">${yr}</span><span class="mgtotal">${yearMap[yr].length} month${yearMap[yr].length===1?'':'s'}</span></summary>
+    <div class="monthbody">${yearMap[yr].map(rowHtml).join('')}</div>
+  </details>`).join('')}
+  </div>
+  <p class="subnote" style="margin-top:2px; padding:0 4px;">"Bank balance (EOM)" is your calculated balance at the end of that month. The trend line compares it to the month before.</p>`;
+}
+function reportLoans(){
+  if(!state.loans.length) return '<div class="card"><div class="empty">No loans set up yet. Add one in Loans & Setup.</div></div>';
+  const expandButtons = `<div class="row" style="margin-bottom:16px; gap:8px;">
+    <button class="btn btn-ghost" type="button" data-expandall="1" data-expandscope="reportBody" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Expand all</button>
+    <button class="btn btn-ghost" type="button" data-expandall="0" data-expandscope="reportBody" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Collapse all</button>
+  </div>`;
+  return expandButtons + state.loans.map(l=>{
+    const bal = loanBalance(l);
+    const periods = loanInterestPeriods(l);
+    const lifetimePrincipal = periods.reduce((s,p)=>s+p.principal,0);
+    const lifetimeInterest = periods.reduce((s,p)=>s+Math.max(0,p.interest),0);
+    const latestPeriod = periods.length ? periods[periods.length-1] : null;
+    const latestSplit = periodSplit(latestPeriod);
+    const latestRate = periodRate(latestPeriod);
+    const lifetimeSplit = (lifetimePrincipal+lifetimeInterest)>0 && lifetimePrincipal>=0 ? {p: lifetimePrincipal/(lifetimePrincipal+lifetimeInterest)*100, i: lifetimeInterest/(lifetimePrincipal+lifetimeInterest)*100} : null;
+
+    const yearMap = {};
+    periods.slice().reverse().forEach(p=>{ const yr=p.to.slice(0,4); if(!yearMap[yr]) yearMap[yr]=[]; yearMap[yr].push(p); });
+    const years = Object.keys(yearMap).sort().reverse();
+
+    const tl = loanTimeline(l);
+    const reversed = tl.slice().reverse();
+    const tlYearMap = {};
+    reversed.forEach(r=>{ const yr=(r.date||'').slice(0,4)||'Unknown'; if(!tlYearMap[yr]) tlYearMap[yr]=[]; tlYearMap[yr].push(r); });
+    const tlYears = Object.keys(tlYearMap).sort().reverse();
+    const rowHtml = r=>`<tr><td>${r.date||'—'}</td><td>${r.checkpoint?'<strong>'+r.label+'</strong>':r.label}</td><td class="amt">${fmt(r.balance)}</td><td>${r.id?`<button class="delbtn" data-edittx="${r.id}" title="Edit">✎</button><button class="delbtn" data-del="${r.id}" title="Delete">✕</button>`:(r.checkpoint&&r.cpId?`<button class="delbtn" data-editcheckpoint="${l.id}::${r.cpId}" title="Edit">✎</button>`:'')}</td></tr>`;
+
+    return `<div class="card">
+      <h3>${l.name} <span style="color:var(--muted); text-transform:none; font-weight:400;">— ${l.type==='investment'?'Investment property':'Owner-occupied'}</span></h3>
+      <div class="statgrid" style="margin-bottom:14px;">
+        <div class="stat"><div class="label">Current balance</div><div class="value">${fmt(bal)}</div></div>
+        <div class="stat"><div class="label">Est. interest rate</div><div class="value">${latestRate!==null? latestRate.toFixed(2)+'%' : '—'}</div></div>
+        <div class="stat"><div class="label">Latest split (principal / interest)</div><div class="value">${latestSplit? fmtPct(latestSplit.p)+' / '+fmtPct(latestSplit.i) : '—'}</div></div>
+        <div class="stat"><div class="label">Lifetime split (principal / interest)</div><div class="value">${lifetimeSplit? fmtPct(lifetimeSplit.p)+' / '+fmtPct(lifetimeSplit.i) : '—'}</div></div>
+        <div class="stat"><div class="label">Lifetime principal paid</div><div class="value pos">${fmt(lifetimePrincipal)}</div></div>
+        <div class="stat"><div class="label">Lifetime interest paid</div><div class="value neg">${fmt(lifetimeInterest)}</div></div>
+      </div>
+      <p class="subnote" style="margin-bottom:16px;">Est. interest rate = interest ÷ average balance, annualized from the latest period (shown only when that period is about two months or shorter). Splits are percentages of what you paid.</p>
+
+      <h3 style="margin-top:4px;">Principal vs interest, by period</h3>
+      <p class="subnote" style="margin-bottom:10px;">Derived from your payment amounts and monthly balance checkpoints: whatever the balance actually dropped by is principal — the rest of what you paid that period was interest. The small % under each amount is its share of that period's payments.</p>
+      ${years.length? years.map((yr,i)=>{
+        const yrPeriods = yearMap[yr];
+        const yrPrincipal = yrPeriods.reduce((s,p)=>s+p.principal,0);
+        const yrInterest = yrPeriods.reduce((s,p)=>s+p.interest,0);
+        return `<details class="monthgroup" ${i===0?'open':''}>
+          <summary><span class="mgcaret">▸</span><span class="mglabel">${yr}</span><span class="mgtotal">Principal ${fmt(yrPrincipal)} · Interest ${fmt(yrInterest)}</span></summary>
+          <div class="monthbody"><table><thead><tr><th>Period</th><th class="amt">Paid</th><th class="amt">Principal</th><th class="amt">Interest</th></tr></thead><tbody>
+          ${yrPeriods.map(p=>`<tr><td>${p.from} → ${p.to}</td><td class="amt">${fmt(p.totalPaid)}</td><td class="amt" style="color:var(--income)">${fmt(p.principal)}${periodSplit(p)?`<div class="pct">${fmtPct(periodSplit(p).p)}</div>`:''}</td><td class="amt" style="color:var(--expense)">${fmt(p.interest)}${p.interest<0?' ⚠':''}${periodSplit(p)?`<div class="pct">${fmtPct(periodSplit(p).i)}</div>`:''}</td></tr>`).join('')}
+          </tbody></table></div>
+        </details>`;
+      }).join('') : '<div class="empty">Not enough balance checkpoints yet to compute a split — add at least two monthly balances for this loan.</div>'}
+
+      <details class="monthgroup" style="margin-top:6px;">
+        <summary><span class="mgcaret">▸</span><span class="mglabel">Raw balance history</span></summary>
+        <div class="monthbody">
+        ${tlYears.map((yr,i)=>`<details class="monthgroup" ${i===0?'open':''}>
+          <summary><span class="mgcaret">▸</span><span class="mglabel">${yr}</span><span class="mgtotal">${tlYearMap[yr].length} entr${tlYearMap[yr].length===1?'y':'ies'}</span></summary>
+          <div class="monthbody"><table><thead><tr><th>Date</th><th>Event</th><th class="amt">Balance</th><th></th></tr></thead><tbody>
+          ${tlYearMap[yr].map(rowHtml).join('')}
+          </tbody></table></div>
+        </details>`).join('')}
+        </div>
+      </details>
+    </div>`;
+  }).join('');
+}
+function reportProperty(){
+  const pos = investmentPositions();
+  const ids = Object.keys(pos);
+  if(!ids.length) return '<div class="card"><div class="empty">No investment-property loans yet. Tag a loan "Investment" in Loans & Setup.</div></div>';
+  const expandButtons = `<div class="row" style="margin-bottom:16px; gap:8px;">
+    <button class="btn btn-ghost" type="button" data-expandall="1" data-expandscope="reportBody" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Expand all years</button>
+    <button class="btn btn-ghost" type="button" data-expandall="0" data-expandscope="reportBody" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Collapse all years</button>
+  </div>`;
+  return expandButtons + ids.map(id=>{
+    const p = pos[id];
+    const totalRental = p.months.reduce((s,m)=>s+m.rental,0);
+    const totalPay = p.months.reduce((s,m)=>s+m.payment,0);
+    const firstPay = p.months.find(m=>m.payment>0);
+    const sinceMonths = firstPay ? p.months.filter(m=>m.month>=firstPay.month) : [];
+    const sinceRental = sinceMonths.reduce((s,m)=>s+m.rental,0);
+    const sincePay = sinceMonths.reduce((s,m)=>s+m.payment,0);
+    const preRentMonths = firstPay ? p.months.filter(m=>m.month<firstPay.month && m.rental>0).length : 0;
+    const reversed = p.months.slice().reverse();
+    const yearMap = {};
+    reversed.forEach(m=>{ const yr = m.month.slice(0,4); if(!yearMap[yr]) yearMap[yr]=[]; yearMap[yr].push(m); });
+    const years = Object.keys(yearMap).sort().reverse();
+    const rowHtml = m=>`<tr><td>${monthLabel(m.month)}</td><td class="amt" style="color:var(--income)">+${fmt(m.rental)}</td><td class="amt" style="color:var(--expense)">-${fmt(m.payment)}</td><td class="amt" style="color:${m.net>=0?'var(--income)':'var(--expense)'}">${m.net>=0?'+':''}${fmt(m.net)}${m.payment>0?`<div class="pct" style="color:var(--muted)">rent covers ${fmtPct(m.rental/m.payment*100)}</div>`:''}</td></tr>`;
+    return `<div class="card">
+      <h3>${p.loan.name}</h3>
+      <div class="statgrid" style="margin-bottom:12px;">
+        <div class="stat"><div class="label">Total rental income</div><div class="value pos">+${fmt(totalRental)}</div></div>
+        <div class="stat"><div class="label">Total loan payments</div><div class="value neg">-${fmt(totalPay)}</div></div>
+        <div class="stat"><div class="label">Net position (all time)</div><div class="value ${totalRental-totalPay>=0?'pos':'neg'}">${totalRental-totalPay>=0?'+':''}${fmt(totalRental-totalPay)}</div></div>
+        ${firstPay ? `<div class="stat"><div class="label">Net since first loan payment (${monthLabel(firstPay.month)})</div><div class="value ${sinceRental-sincePay>=0?'pos':'neg'}">${sinceRental-sincePay>=0?'+':''}${fmt(sinceRental-sincePay)}</div></div>
+        <div class="stat"><div class="label">Rent covers loan payments</div><div class="value">${sincePay>0? fmtPct(sinceRental/sincePay*100) : '—'}</div></div>` : ''}
+      </div>
+      ${firstPay && preRentMonths>0 ? `<p class="subnote" style="margin-bottom:12px;">Rent is recorded for ${preRentMonths} month${preRentMonths===1?'':'s'} before the first loan payment (${monthLabel(firstPay.month)}), so "all time" overstates your position. The last two figures count only from the first recorded payment.</p>` : ''}
+      ${p.months.length? years.map((yr,i)=>`<details class="monthgroup" ${i===0?'open':''}>
+        <summary><span class="mgcaret">▸</span><span class="mglabel">${yr}</span><span class="mgtotal">${yearMap[yr].length} month${yearMap[yr].length===1?'':'s'}</span></summary>
+        <div class="monthbody"><table><thead><tr><th>Month</th><th class="amt">Rental income</th><th class="amt">Loan payment</th><th class="amt">Net position</th></tr></thead><tbody>
+        ${yearMap[yr].map(rowHtml).join('')}
+        </tbody></table></div>
+      </details>`).join('') : '<div class="empty">No rental income or payments recorded yet for this property.</div>'}
+    </div>`;
+  }).join('');
+}
+function reportLottery(){
+  const L = lotteryTotals();
+  let run = 0;
+  const reversed = L.months.map(m=>({...m, bal: (run = Math.round((run+m.net)*100)/100)})).reverse();
+  const yearMap = {};
+  reversed.forEach(m=>{ const yr = m.month.slice(0,4); if(!yearMap[yr]) yearMap[yr]=[]; yearMap[yr].push(m); });
+  const years = Object.keys(yearMap).sort().reverse();
+  const rowHtml = m=>`<tr><td>${monthLabel(m.month)}</td><td class="amt" style="color:var(--expense)">-${fmt(m.expense)}</td><td class="amt" style="color:var(--income)">+${fmt(m.income)}</td><td class="amt" style="color:${tone(m.bal)}">${signed(m.bal)}</td></tr>`;
+  return `<div class="statgrid">
+    <div class="stat"><div class="label">Total spent</div><div class="value neg">-${fmt(L.expense)}</div></div>
+    <div class="stat"><div class="label">Total won</div><div class="value pos">+${fmt(L.income)}</div></div>
+    <div class="stat"><div class="label">Net</div><div class="value ${L.net>=0?'pos':'neg'}">${L.net>=0?'+':''}${fmt(L.net)}</div></div>
+  </div>
+  ${L.months.length? `<div class="row" style="margin-bottom:16px; gap:8px;">
+    <button class="btn btn-ghost" type="button" data-expandall="1" data-expandscope="reportBody" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Expand all years</button>
+    <button class="btn btn-ghost" type="button" data-expandall="0" data-expandscope="reportBody" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Collapse all years</button>
+  </div>` : ''}
+  <div class="card"><h3>By month</h3>
+  ${L.months.length? years.map((yr,i)=>`<details class="monthgroup" ${i===0?'open':''}>
+    <summary><span class="mgcaret">▸</span><span class="mglabel">${yr}</span><span class="mgtotal">${yearMap[yr].length} month${yearMap[yr].length===1?'':'s'}</span></summary>
+    <div class="monthbody"><table><thead><tr><th>Month</th><th class="amt">Spent</th><th class="amt">Won</th><th class="amt">Balance</th></tr></thead><tbody>
+    ${yearMap[yr].map(rowHtml).join('')}
+    </tbody></table></div>
+  </details>`).join('') : '<div class="empty">No lottery entries yet.</div>'}
+  </div>`;
+}
+
+/* ============ OTHER REPORTS ============ */
+
+function computeRangeSummary(from, to){
+  const incomeCats = {}, expenseCats = {};
+  let totalIncome=0, totalExpense=0;
+  state.transactions.forEach(t=>{
+    if(!t.date || t.date<from || t.date>to) return;
+    if(t.type==='income' && t.category){ incomeCats[t.category]=(incomeCats[t.category]||0)+t.amount; totalIncome+=t.amount; }
+    else if(t.type==='expense' && t.category){ expenseCats[t.category]=(expenseCats[t.category]||0)+t.amount; totalExpense+=t.amount; }
+    else if(t.type==='rental_income'){ const loan=t.loanId?state.loans.find(l=>l.id===t.loanId):null; const cat=(loan?loan.name:'Unlinked property')+' Rental'; incomeCats[cat]=(incomeCats[cat]||0)+t.amount; totalIncome+=t.amount; }
+    else if(t.type==='loan_payment'){ const loan=t.loanId?state.loans.find(l=>l.id===t.loanId):null; const cat=(loan?loan.name:'Unlinked loan')+' Payment'; expenseCats[cat]=(expenseCats[cat]||0)+t.amount; totalExpense+=t.amount; }
+  });
+  return {
+    incomeCats: Object.entries(incomeCats).sort((a,b)=>b[1]-a[1]),
+    expenseCats: Object.entries(expenseCats).sort((a,b)=>b[1]-a[1]),
+    totalIncome, totalExpense, net: totalIncome-totalExpense
+  };
+}
+function reportYearly(){
+  const rows = monthlyTotals();
+  if(!rows.length) return '<div class="card"><div class="empty">No data yet.</div></div>';
+  const yearMap = {};
+  rows.forEach(r=>{ const yr = r.month.slice(0,4); if(!yearMap[yr]) yearMap[yr]={income:0,expense:0}; yearMap[yr].income+=r.income; yearMap[yr].expense+=r.expense; });
+  const years = Object.keys(yearMap).sort().reverse();
+  return `<div class="card"><h3>Yearly net</h3>${years.map(yr=>{ const y=yearMap[yr], net=y.income-y.expense;
+    return `<div class="monthrow"><div class="monthrow-top"><span class="monthrow-label">${yr}</span><span class="monthrow-net" style="color:${tone(net)}">${signed(net)}</span></div>
+    <div class="monthrow-sub"><span style="color:var(--income)">+${fmt(y.income)} income</span><span style="color:var(--expense)">-${fmt(y.expense)} expense</span></div>
+    <div class="monthrow-balance"><span class="bal-label">Year-end balance</span><span class="bal-val">${fmt(calcBankBalanceAsOf(yr+'-12-31'))}</span></div></div>`; }).join('')}</div>`;
+}
+
+function reportReconciliation(){
+  let realIncome=0, realExpense=0, adjIncome=0, adjExpense=0;
+  const yearMap = {};
+  state.transactions.forEach(t=>{
+    if(t.type!=='income' && t.type!=='expense') return;
+    const yr = (t.date||'').slice(0,4) || 'Unknown';
+    if(!yearMap[yr]) yearMap[yr] = {real:0, adj:0};
+    if(t.isBalanceCheckpoint){
+      if(t.type==='income'){ adjIncome+=t.amount; yearMap[yr].adj+=t.amount; }
+      else{ adjExpense+=t.amount; yearMap[yr].adj+=t.amount; }
+    } else {
+      if(t.type==='income'){ realIncome+=t.amount; yearMap[yr].real+=t.amount; }
+      else{ realExpense+=t.amount; yearMap[yr].real+=t.amount; }
+    }
+  });
+  const totalReal = realIncome+realExpense;
+  const totalAdj = adjIncome+adjExpense;
+  const totalAll = totalReal+totalAdj;
+  const pctReal = totalAll>0 ? (totalReal/totalAll*100) : 100;
+  const years = Object.keys(yearMap).sort().reverse();
+  return `
+  <p class="subnote" style="margin-bottom:16px;">How much of your recorded cash flow comes from real, categorized entries vs auto-generated balance adjustments. A high adjustment share in a year usually means that year relied more on end-of-month balances than granular entries — not wrong, just less detailed.</p>
+  <div class="statgrid" style="margin-bottom:18px;">
+    <div class="stat"><div class="label">Real entries</div><div class="value pos">${fmt(totalReal)}</div></div>
+    <div class="stat"><div class="label">Auto-adjustments</div><div class="value">${fmt(totalAdj)}</div></div>
+    <div class="stat"><div class="label">% explained by real entries</div><div class="value">${pctReal.toFixed(1)}%</div></div>
+  </div>
+  <div class="card"><h3>By year</h3><table><thead><tr><th>Year</th><th class="amt">Real entries</th><th class="amt">Adjustments</th><th class="amt">% real</th></tr></thead><tbody>
+  ${years.map(yr=>{
+    const y = yearMap[yr];
+    const total = y.real+y.adj;
+    const pct = total>0 ? (y.real/total*100) : 100;
+    return `<tr><td>${yr}</td><td class="amt">${fmt(y.real)}</td><td class="amt">${fmt(y.adj)}</td><td class="amt" style="color:${pct>=80?'var(--income)':pct>=50?'var(--muted)':'var(--expense)'}">${pct.toFixed(0)}%</td></tr>`;
+  }).join('')}
+  </tbody></table></div>`;
+}
+
+function reportAverages(){
+  const rows = monthlyTotals();
+  if(!rows.length) return '<div class="card"><div class="empty">No data yet.</div></div>';
+  const withNet = rows.map(r=>({...r, net:r.income-r.expense}));
+  const avgIncome = withNet.reduce((s,r)=>s+r.income,0)/withNet.length;
+  const avgExpense = withNet.reduce((s,r)=>s+r.expense,0)/withNet.length;
+  const avgNet = withNet.reduce((s,r)=>s+r.net,0)/withNet.length;
+  const best = withNet.slice().sort((a,b)=>b.net-a.net)[0];
+  const worst = withNet.slice().sort((a,b)=>a.net-b.net)[0];
+  return `
+  <div class="statgrid" style="margin-bottom:18px;">
+    <div class="stat"><div class="label">Avg monthly income</div><div class="value pos">+${fmt(avgIncome)}</div></div>
+    <div class="stat"><div class="label">Avg monthly expense</div><div class="value neg">-${fmt(avgExpense)}</div></div>
+    <div class="stat"><div class="label">Avg monthly net</div><div class="value ${avgNet>=0?'pos':'neg'}">${avgNet>=0?'+':''}${fmt(avgNet)}</div></div>
+  </div>
+  <div class="statgrid">
+    <div class="stat"><div class="label">Best month</div><div class="value pos">${monthLabel(best.month)}: +${fmt(best.net)}</div></div>
+    <div class="stat"><div class="label">Worst month</div><div class="value neg">${monthLabel(worst.month)}: ${fmt(worst.net)}</div></div>
+  </div>
+  <p class="subnote" style="margin-top:16px;">Across ${withNet.length} month${withNet.length===1?'':'s'} of data.</p>`;
+}
+
+function findCheckpoint(ref){
+  if(!ref) return {date:todayStr(), balance:0};
+  if(ref.account==='bank') return (state.settings.bankSnapshots||[]).find(c=>c.id===ref.id) || {date:todayStr(), balance:0};
+  if(ref.account==='banktx'){ const tx = state.transactions.find(t=>t.id===ref.id); return tx ? {date:tx.date, balance:tx.checkpointBalance} : {date:todayStr(), balance:0}; }
+  const loan = state.loans.find(l=>l.id===ref.account);
+  return loan ? (loan.snapshots||[]).find(c=>c.id===ref.id) || {date:todayStr(), balance:0} : {date:todayStr(), balance:0};
+}
+function renderCheckpointList(){
+  const rows = [];
+  (state.settings.bankSnapshots||[]).forEach(c=> rows.push({date:c.date, account:'Bank account', detail:fmt(c.balance)+' (checkpoint)', editAttr:`data-editcheckpoint="bank::${c.id}"`, delAttr:`data-delcheckpoint="bank::${c.id}"`}));
+  state.loans.forEach(l=> (l.snapshots||[]).forEach(c=> rows.push({date:c.date, account:l.name+' (loan)', detail:fmt(c.balance)+' (checkpoint)', editAttr:`data-editcheckpoint="${l.id}::${c.id}"`, delAttr:`data-delcheckpoint="${l.id}::${c.id}"`})));
+  state.transactions.filter(t=>t.isBalanceCheckpoint).forEach(t=>{
+    rows.push({date:t.date, account:'Bank account', detail:'Target balance '+fmt(t.checkpointBalance)+(t.amount?' (adjusted '+(t.type==='income'?'+':'-')+fmt(t.amount)+')':' (matches, no adjustment)'), editAttr:`data-editcheckpoint="banktx::${t.id}"`, delAttr:`data-del="${t.id}"`});
+  });
+  state.transactions.filter(t=>!t.isBalanceCheckpoint && (t.category==='Other Income'||t.category==='Other Expense')).forEach(t=>{
+    const sign = t.category==='Other Income' ? '+' : '-';
+    rows.push({date:t.date, account:'Bank account', detail:sign+fmt(t.amount)+' ('+t.category+', manual)', editAttr:`data-edittx="${t.id}"`, delAttr:`data-del="${t.id}"`});
+  });
+  if(!rows.length) return '<div class="empty">No checkpoints or balance adjustments yet.</div>';
+  rows.sort((a,b)=> b.date.localeCompare(a.date));
+  return `<table><thead><tr><th>Date</th><th>Account</th><th class="amt">Detail</th><th></th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td>${r.date}</td><td>${r.account}</td><td class="amt">${r.detail}</td><td style="white-space:nowrap;"><button class="delbtn" ${r.editAttr} title="Edit">✎</button><button class="delbtn" ${r.delAttr} title="Delete">✕</button></td></tr>`).join('')}
+  </tbody></table>
+  <div class="row" style="margin-top:12px;"><button class="btn btn-ghost" type="button" id="recomputeCheckpointsBtn" style="flex:0 0 auto; font-size:13px;">Recompute now</button></div>
+  <p class="subnote" style="margin-top:8px;">Adjustments recalculate automatically whenever you add, edit, delete or import entries. This button is only a manual fallback.</p>`;
+}
+
+/* ============ PAGE: LOANS & SETUP ============ */
+function cloudSyncCardBody(){
+  const cfg = loadCloudConfig();
+  if(cloudEnabled && cfg){
+    const configText = JSON.stringify(cfg.firebaseConfig, null, 2);
+    return `
+    <p class="subnote" style="margin-bottom:12px;">✅ Connected — sharing live data under household ID "<strong>${escapeHtml(cfg.householdId)}</strong>". Anyone who connects with this same ID and Firebase project sees and edits the same data in real time.</p>
+    <div class="row" style="margin-bottom:8px;">
+      <button class="btn" type="button" id="copyCloudLinkBtn" style="flex:0 0 auto;">Copy one-tap connect link</button>
+    </div>
+    <p class="subnote" style="margin-bottom:14px;">Send this link to whoever needs to (re)connect — opening it fills everything in and connects automatically, no copy-pasting the config. If a device ever shows the blank connect form again (e.g. it lost its saved data), just re-open this same link — best if you save it as a Home Screen icon or a pinned note, so it's always one tap away.</p>
+    <details class="monthgroup">
+      <summary><span class="mgcaret">▸</span><span class="mglabel">Show config & Household ID (for setting up another device)</span></summary>
+      <div class="monthbody">
+        <p class="subnote" style="margin-bottom:8px;">Household ID: <strong style="user-select:all;">${escapeHtml(cfg.householdId)}</strong></p>
+        <p class="subnote" style="margin-bottom:6px;">Firebase config (tap and hold to select all, then copy):</p>
+        <pre style="background:var(--surface-2); border:1px solid var(--line-strong); border-radius:8px; padding:12px; font-family:'IBM Plex Mono',monospace; font-size:11.5px; overflow-x:auto; white-space:pre; user-select:all;">${escapeHtml(configText)}</pre>
+        <p class="subnote" style="margin-top:10px;">This is also always retrievable directly from Firebase: console.firebase.google.com → your project → gear icon (Project settings) → scroll to "Your apps" → click your web app. The Household ID only exists here in the app though — nowhere else — so worth keeping it written down somewhere (a note, your password manager) in case both devices ever lose this data at once.</p>
+      </div>
+    </details>
+    <button class="btn btn-ghost" type="button" id="cloudDisconnectBtn" style="margin-top:12px;">Disconnect (go back to local-only)</button>
+    `;
+  }
+  return `
+  <p class="subnote" style="margin-bottom:12px;">Share this ledger with your wife (or anyone) so you both see the same data live, on your own devices. This uses a free Google Firebase database instead of your phone's local storage.</p>
+  <p class="subnote" style="margin-bottom:12px;"><strong>One-time setup</strong> (do this once, on either device):</p>
+  <ol class="subnote" style="margin:0 0 12px 18px; padding:0; line-height:1.7;">
+    <li>Go to <span class="mono">console.firebase.google.com</span>, sign in, create a free project.</li>
+    <li>In the project, go to <strong>Build → Firestore Database</strong>, click Create database, pick any region, start in <em>test mode</em> (we'll lock it down below).</li>
+    <li>Go to <strong>Project settings</strong> (gear icon) → scroll to "Your apps" → click the web icon (&lt;/&gt;) → register an app (any nickname) → copy the <span class="mono">firebaseConfig</span> object it shows you.</li>
+    <li>Paste that whole object into the box below.</li>
+    <li>Pick a "Household ID" — any word only you two will use, e.g. "parakh-family-2026".</li>
+    <li>In Firestore → Rules, replace the rules with the ones shown below this form, then Publish.</li>
+  </ol>
+  <form id="cloudConnectForm">
+    <div class="field"><label>Paste your firebaseConfig object here</label>
+      <textarea name="firebaseConfigText" rows="6" placeholder='{ apiKey: "...", authDomain: "...", projectId: "...", ... }' style="width:100%; background:var(--surface-2); border:1px solid var(--line-strong); color:var(--text); padding:10px 12px; border-radius:8px; font-family:'IBM Plex Mono',monospace; font-size:12.5px;"></textarea>
+    </div>
+    <div class="field"><label>Household ID (both people must use the exact same value)</label><input type="text" name="householdId" placeholder="e.g. parakh-family-2026"></div>
+    <button class="btn" type="submit">Connect</button>
+  </form>
+  <div class="divider"></div>
+  <p class="subnote" style="margin-bottom:8px;"><strong>Firestore security rules</strong> — paste this in Firestore → Rules, replacing what's there, then Publish:</p>
+  <pre style="background:var(--surface-2); border:1px solid var(--line-strong); border-radius:8px; padding:12px; font-family:'IBM Plex Mono',monospace; font-size:11.5px; overflow-x:auto; white-space:pre;">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /households/{householdId} {
+      allow read, write: if true;
+    }
+  }
+}</pre>
+  <p class="subnote" style="margin-top:10px;">⚠️ Honest security note: these rules mean anyone who knows both your Firebase project's config and your exact Household ID could read or write this data — there's no password check. That's roughly the security of an unlisted shared link, which is reasonable for two people sharing personal budget data, but not bank-grade. Pick a Household ID that isn't easy to guess, and don't share it publicly. If you want real login-based security later, that's a bigger upgrade (Firebase Authentication) — just ask.</p>
+  `;
+}
+function pageLoans(){
+  return `
+  <div class="pagehead"><h2>Loans & Setup</h2><p>Manage home loans and your bank opening balance</p></div>
+  <div class="row" style="margin-bottom:16px; gap:8px;">
+    <button class="btn btn-ghost" type="button" data-expandall="1" data-expandscope="setupGroups" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Expand all</button>
+    <button class="btn btn-ghost" type="button" data-expandall="0" data-expandscope="setupGroups" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Collapse all</button>
+  </div>
+  <div id="setupGroups">
+
+  <details class="cardgroup monthgroup">
+    <summary><span class="mgcaret">▸</span><span class="mglabel">Bank account opening balance</span></summary>
+    <div class="cardgroup-body">
+    <p class="subnote" style="margin-bottom:12px;">This is the earliest point your ledger knows about. If you have entries going back further, add a balance checkpoint below instead of moving this.</p>
+    <form id="settingsForm">
+      <div class="row">
+        <div class="field"><label>Opening balance</label><input type="text" inputmode="decimal" autocomplete="off" data-calc name="bankOpeningBalance" value="${state.settings.bankOpeningBalance}"></div>
+        <div class="field"><label>As of date</label><input type="date" name="bankOpeningDate" value="${state.settings.bankOpeningDate}"></div>
+      </div>
+      <button class="btn" type="submit">Save</button>
+    </form>
+    </div>
+  </details>
+
+  <details class="cardgroup monthgroup" ${editingCheckpoint?'open':''}>
+    <summary><span class="mgcaret">▸</span><span class="mglabel">Balance checkpoints</span></summary>
+    <div class="cardgroup-body">
+    <p class="subnote" style="margin-bottom:12px;"><strong>Bank account:</strong> enter your real balance from your banking app on a given date. If it doesn't match what your entries add up to, the difference is automatically logged as an <strong>Other Income</strong> or <strong>Other Expense</strong> entry for that date — so the gap shows up in your reports instead of silently vanishing. If it already matches exactly, nothing is added (so there's nothing to find in the list below). Everything you've added — checkpoints and auto-adjustments alike — is listed below with edit/delete buttons.</p>
+    <p class="subnote" style="margin-bottom:12px;"><strong>Home loans:</strong> since a payment is principal + interest and only the principal reduces the balance, loan payments logged without a "principal portion" don't move the loan balance at all. Add a checkpoint here with the real balance from your statement — for loans this directly resets the reported balance (no transaction is created, since a loan-balance gap usually isn't a cash event).</p>
+    <form id="checkpointForm">
+      <div class="row">
+        <div class="field"><label>Account</label><select name="account" ${editingCheckpoint?'disabled':''}>
+          <option value="bank" ${editingCheckpoint&&(editingCheckpoint.account==='bank'||editingCheckpoint.account==='banktx')?'selected':''}>Bank account</option>
+          ${state.loans.map(l=>`<option value="${l.id}" ${editingCheckpoint&&editingCheckpoint.account===l.id?'selected':''}>${l.name} (loan)</option>`).join('')}
+        </select></div>
+        <div class="field"><label>Actual balance as of that date</label><input type="text" inputmode="decimal" autocomplete="off" data-calc name="balance" placeholder="0.00" required value="${editingCheckpoint? findCheckpoint(editingCheckpoint).balance : ''}"></div>
+        <div class="field"><label>Date</label><input type="date" name="date" value="${editingCheckpoint? findCheckpoint(editingCheckpoint).date : todayStr()}" required></div>
+      </div>
+      <div class="row">
+        <button class="btn" type="submit" style="flex:0 0 auto;">${editingCheckpoint?'Save changes':'Add checkpoint'}</button>
+        ${editingCheckpoint?`<button class="btn btn-ghost" type="button" id="cancelCheckpointEditBtn" style="flex:0 0 auto;">Cancel</button>`:''}
+      </div>
+    </form>
+    ${renderCheckpointList()}
+    </div>
+  </details>
+
+  <details class="cardgroup monthgroup">
+    <summary><span class="mgcaret">▸</span><span class="mglabel">Categories</span></summary>
+    <div class="cardgroup-body">
+    <p class="subnote" style="margin-bottom:12px;">One shared list for both expenses and income. Tip: if you get a refund, log it as <em>income</em> under the same category as the original expense (e.g. "Transport") — the category breakdown report will automatically net it off.</p>
+    <form id="catForm" class="field" style="max-width:340px;">
+      <label>Add category</label>
+      <div class="row"><input type="text" name="cat" placeholder="e.g. Pet care" required><button class="btn btn-ghost" type="submit" style="flex:0 0 auto;">Add</button></div>
+    </form>
+    <div class="divider"></div>
+    <div>
+      ${[...state.categories].sort((a,b)=>a.localeCompare(b)).map(c=>`<span class="tag loan" style="margin:0 6px 6px 0; display:inline-flex; align-items:center; gap:6px;">${c}<button class="delbtn" style="padding:0; color:inherit;" data-delcat="${c}">✕</button></span>`).join('')}
+    </div>
+    </div>
+  </details>
+
+  <details class="cardgroup monthgroup">
+    <summary><span class="mgcaret">▸</span><span class="mglabel">Bulk add entries</span></summary>
+    <div class="cardgroup-body">
+    <p class="subnote" style="margin-bottom:12px;">Got a batch of old monthly values to enter — income, expenses, or even bank balances for past dates? Download the template below, fill it in (Excel, Numbers, Google Sheets, or even Notes), then upload it here. This only <strong>adds</strong> new entries — it never touches or replaces anything already in your ledger.</p>
+    <p class="subnote" style="margin-bottom:12px;">To bulk-add historical <strong>bank balances</strong>, use type <code>balance_checkpoint</code> with the balance in the amount column — these get reconciled in date order exactly like adding checkpoints one by one, auto-creating Other Income/Expense entries for any gap.</p>
+    <div class="row" style="margin-bottom:14px;">
+      <button class="btn btn-ghost" type="button" id="downloadCsvTemplateBtn" style="flex:0 0 auto;">Download CSV template</button>
+    </div>
+    <div class="field">
+      <label>Upload filled-in CSV</label>
+      <input type="file" id="bulkCsvFile" accept=".csv,text/csv">
+    </div>
+    <div id="bulkImportResult"></div>
+    </div>
+  </details>
+
+  <details class="cardgroup monthgroup" ${editingLoanId?'open':''}>
+    <summary><span class="mgcaret">▸</span><span class="mglabel">${editingLoanId?'Edit loan':'Add a home loan'}</span></summary>
+    <div class="cardgroup-body">
+    <form id="loanForm">
+      <div class="field"><label>Loan name</label><input type="text" name="name" placeholder="e.g. Maple St Home Loan" required value="${editingLoanId? escapeHtml(state.loans.find(l=>l.id===editingLoanId).name):''}"></div>
+      <div class="row">
+        <div class="field"><label>Type</label><select name="type">
+          <option value="occupied" ${editingLoanId && state.loans.find(l=>l.id===editingLoanId).type==='occupied'?'selected':''}>Owner-occupied</option>
+          <option value="investment" ${editingLoanId && state.loans.find(l=>l.id===editingLoanId).type==='investment'?'selected':''}>Investment property</option>
+        </select></div>
+        <div class="field"><label>Opening balance</label><input type="text" inputmode="decimal" autocomplete="off" data-calc name="openingBalance" placeholder="0.00" required value="${editingLoanId? state.loans.find(l=>l.id===editingLoanId).openingBalance:''}"></div>
+        <div class="field"><label>Start date</label><input type="date" name="startDate" value="${editingLoanId? state.loans.find(l=>l.id===editingLoanId).startDate : todayStr()}"></div>
+      </div>
+      <div class="row">
+        <button class="btn" type="submit" style="flex:0 0 auto;">${editingLoanId?'Save changes':'Add loan'}</button>
+        ${editingLoanId?`<button class="btn btn-ghost" type="button" id="cancelLoanEditBtn" style="flex:0 0 auto;">Cancel</button>`:''}
+      </div>
+    </form>
+    </div>
+  </details>
+
+  <details class="cardgroup monthgroup">
+    <summary><span class="mgcaret">▸</span><span class="mglabel">Your loans</span></summary>
+    <div class="cardgroup-body">
+    ${state.loans.length? `<table><thead><tr><th>Name</th><th class="amt hide-sm">Opening</th><th class="amt">Current</th><th></th></tr></thead><tbody>
+    ${state.loans.map(l=>`<tr><td>${l.name}<div style="margin-top:4px;"><span class="tag ${l.type==='investment'?'rental':'loan'}">${l.type==='investment'?'Investment':'Owner-occupied'}</span></div></td><td class="amt hide-sm">${fmt(l.openingBalance)}</td><td class="amt">${fmt(loanBalance(l))}</td><td style="white-space:nowrap;"><button class="delbtn" data-editloan="${l.id}" title="Edit">✎</button><button class="delbtn" data-delloan="${l.id}" title="Delete">✕</button></td></tr>`).join('')}
+    </tbody></table>` : '<div class="empty">No loans added yet.</div>'}
+    </div>
+  </details>
+
+  <details class="cardgroup monthgroup">
+    <summary><span class="mgcaret">▸</span><span class="mglabel">Backup</span></summary>
+    <div class="cardgroup-body">
+    <p class="subnote" style="margin-bottom:12px;">Download a full backup (JSON + CSV), or restore from a previous JSON export. <strong>Import fully replaces</strong> all current data — use Bulk Add above instead if you just want to add entries.</p>
+    <div class="row" style="margin-bottom:10px;">
+      <button class="btn btn-ghost" type="button" id="downloadAllBackupsBtn">Download backup now (JSON + CSV)</button>
+      <label class="btn btn-ghost" style="text-align:center; cursor:pointer;">Import data (replaces everything)<input type="file" id="importFile" accept="application/json" style="display:none;"></label>
+    </div>
+    <p class="subnote" style="margin-top:10px;">This downloads two files: the JSON (everything — transactions, loans, checkpoints, categories — used for a complete restore) and a CSV (just transactions, handy for opening in Excel/Numbers). The CSV appears a couple seconds after the JSON.</p>
+    <div class="divider"></div>
+    <h3 style="margin-bottom:10px;">Remind me to back up</h3>
+    <p class="subnote" style="margin-bottom:12px;">Last backup: <strong>${state.settings.lastBackupDate || 'never'}</strong>. When it's time, a banner appears at the top of the app with a one-tap download.</p>
+    <form id="backupReminderForm">
+      <div class="field"><label>Reminder</label>
+        <select name="reminderEnabled" id="reminderEnabledSelect">
+          <option value="off" ${!state.settings.backupReminder.enabled?'selected':''}>Off</option>
+          <option value="on" ${state.settings.backupReminder.enabled?'selected':''}>On</option>
+        </select>
+      </div>
+      <div id="backupReminderFields" style="${state.settings.backupReminder.enabled?'':'display:none;'}">
+        <div class="field"><label>Mode</label>
+          <select name="reminderMode" id="reminderModeSelect">
+            <option value="monthly" ${state.settings.backupReminder.mode==='monthly'?'selected':''}>Monthly — fixed day of month</option>
+            <option value="interval" ${state.settings.backupReminder.mode==='interval'?'selected':''}>Every few days — since last backup</option>
+          </select>
+        </div>
+        <div id="reminderModeFields">${backupReminderModeFieldsHtml(state.settings.backupReminder)}</div>
+      </div>
+      <button class="btn" type="submit" style="margin-top:6px;">Save reminder settings</button>
+    </form>
+    <div class="divider"></div>
+    <p class="subnote" style="margin-bottom:10px;">Testing tool: clear your last-backup date to bring the banner back without waiting for the schedule.</p>
+    <div class="row">
+      <button class="btn btn-ghost" type="button" id="resetLastBackupBtn">Clear last-backup date (test banner)</button>
+    </div>
+    </div>
+  </details>
+
+  <details class="cardgroup monthgroup">
+    <summary><span class="mgcaret">▸</span><span class="mglabel">Cloud sync (share with family)</span></summary>
+    <div class="cardgroup-body">
+    ${cloudSyncCardBody()}
+    </div>
+  </details>
+
+  <details class="cardgroup monthgroup danger-card">
+    <summary><span class="mgcaret">▸</span><span class="mglabel" style="color:var(--expense);">Danger zone</span></summary>
+    <div class="cardgroup-body">
+    <p class="subnote" style="margin-bottom:12px;">Permanently erases every transaction, loan, checkpoint, and category, resetting the app to a blank slate. There's no undo — export a backup first if there's any chance you'll want this data again.</p>
+    <button class="btn" type="button" id="eraseAllBtn" style="background:var(--expense); color:#fff;">Erase all data</button>
+    </div>
+  </details>
+
+  </div>
+  `;
+}
+
+/* ============ EVENT WIRING ============ */
+function attachHandlers(){
+  enhanceCalcInputs();
+  document.querySelectorAll('[data-type]').forEach(el=>{
+    el.onclick = ()=>{
+      const f = document.getElementById('entryForm');
+      if(f){
+        const fd = new FormData(f);
+        entryDraft = entryDraft || {};
+        ['date','amount','notes','principal','loanId'].forEach(k=>{ if(fd.has(k)) entryDraft[k] = fd.get(k); });
+        if(fd.has('category') && fd.get('category')!=='__new__') entryDraft.category = fd.get('category');
+      }
+      addType = el.dataset.type; render();
+    };
+  });
+  const on=(sel,fn,ev='onclick')=>document.querySelectorAll(sel).forEach(el=>{ el[ev]=()=>{ fn(el); render(); }; });
+  on('[data-tab]', el=>reportTab=el.dataset.tab);
+  on('[data-spend]', el=>spendView=el.dataset.spend);
+  on('[data-loanview]', el=>loanView=el.dataset.loanview);
+  on('[data-yearly]', el=>yearlyOn=el.checked, 'onchange');
+  on('[data-period]', el=>{ catPeriod=el.dataset.period; catOpen=''; bigAll=false; });
+  on('[data-step]', el=>{ const n=Number(el.dataset.step); if(catPeriod==='year') catYear=String(Number(catYear)+n); else catMonth=dateStr(new Date(Number(catMonth.slice(0,4)), Number(catMonth.slice(5))-1+n, 1)).slice(0,7); bigAll=false; });
+  on('[data-from]', el=>rangeFrom=el.value||rangeFrom, 'onchange');
+  on('[data-to]', el=>rangeTo=el.value||rangeTo, 'onchange');
+  on('[data-cat]', el=>catOpen = catOpen===el.dataset.cat ? '' : el.dataset.cat);
+  on('[data-hist]', el=>histBy=el.dataset.hist);
+  on('[data-big]', ()=>bigAll=!bigAll);
+  on('[data-bals]', el=>balPeriod=el.dataset.bals);
+  document.querySelectorAll('[data-expandall]').forEach(el=>{
+    el.onclick = ()=>{
+      const open = el.dataset.expandall==='1';
+      const scopeId = el.dataset.expandscope;
+      const container = scopeId ? document.getElementById(scopeId) : document;
+      if(container) container.querySelectorAll('.monthgroup').forEach(d=>{ if(open) d.setAttribute('open',''); else d.removeAttribute('open'); });
+    };
+  });
+  document.querySelectorAll('[data-del]').forEach(el=>{
+    el.onclick = ()=> showConfirm('Delete this entry? This can\'t be undone.', ()=>{ deleteTransaction(el.dataset.del); showToast('Entry deleted'); });
+  });
+  document.querySelectorAll('[data-delloan]').forEach(el=>{
+    el.onclick = ()=>{
+      const linked = state.transactions.some(t=>t.loanId===el.dataset.delloan);
+      const msg = linked ? 'This loan has linked entries. Delete it anyway? The entries will remain but show as unlinked.' : 'Delete this loan?';
+      showConfirm(msg, ()=> deleteLoan(el.dataset.delloan));
+    };
+  });
+  const catSelect = document.getElementById('catSelect');
+  if(catSelect) catSelect.onchange = ()=>{
+    const newInput = document.getElementById('newCatInput');
+    if(catSelect.value==='__new__'){ newInput.style.display='block'; newInput.focus(); }
+    else { newInput.style.display='none'; }
+  };
+  const ef = document.getElementById('entryForm');
+  if(ef) ef.onsubmit = (e)=>{
+    e.preventDefault();
+    const fd = new FormData(ef);
+    const tx = { type: addType, date: fd.get('date') };
+    if(fd.has('category')){
+      let cat = fd.get('category');
+      if(cat==='__new__'){
+        cat = (fd.get('newCategory')||'').trim();
+        if(!cat){ showToast('Enter a name for the new category'); return; }
+        if(!state.categories.includes(cat)){ state.categories.push(cat); saveCategories(); }
+      }
+      tx.category = cat;
+    }
+    if(fd.has('loanId')) tx.loanId = fd.get('loanId');
+    if(addType==='loan_payment'){
+      const p = fd.get('principal');
+      tx.principal = (p!==null && p!=='') ? parseFloat(p) : null;
+    }
+    tx.amount = parseFloat(fd.get('amount'));
+    tx.notes = fd.get('notes') || '';
+    if(isNaN(tx.amount) || tx.amount<0){ showToast('Enter a valid amount'); return; }
+    if((addType==='loan_payment'||addType==='rental_income') && !tx.loanId){ showToast('Add a loan first'); return; }
+    if(editingTxId){
+      const idx = state.transactions.findIndex(t=>t.id===editingTxId);
+      if(idx>-1){ tx.id = editingTxId; state.transactions[idx] = tx; saveTransactions().then(()=>{ showToast('Entry updated'); editingTxId=null; entryDraft=null; currentTab='dashboard'; render(); }); }
+    } else {
+      addTransaction(tx);
+    }
+  };
+  const cancelEditBtn = document.getElementById('cancelEditBtn');
+  if(cancelEditBtn) cancelEditBtn.onclick = ()=>{ editingTxId=null; entryDraft=null; currentTab='dashboard'; render(); };
+  document.querySelectorAll('[data-edittx]').forEach(el=>{
+    el.onclick = ()=>{ editingTxId = el.dataset.edittx; entryDraft=null; const et = state.transactions.find(t=>t.id===editingTxId); if(et && TYPE_META[et.type] && et.type!=='lottery_expense' && et.type!=='lottery_income') addType = et.type; currentTab='add'; render(); window.scrollTo(0,0); };
+  });
+  const sf = document.getElementById('settingsForm');
+  if(sf) sf.onsubmit = (e)=>{
+    e.preventDefault();
+    const fd = new FormData(sf);
+    state.settings.bankOpeningBalance = parseFloat(fd.get('bankOpeningBalance'))||0;
+    state.settings.bankOpeningDate = fd.get('bankOpeningDate');
+    saveSettings().then(()=>{ showToast('Settings saved'); render(); });
+  };
+  const lf = document.getElementById('loanForm');
+  if(lf) lf.onsubmit = (e)=>{
+    e.preventDefault();
+    const fd = new FormData(lf);
+    const name = fd.get('name');
+    if(!name.trim()){ showToast('Enter a loan name'); return; }
+    if(editingLoanId){
+      const loan = state.loans.find(l=>l.id===editingLoanId);
+      loan.name = name; loan.type = fd.get('type'); loan.openingBalance = parseFloat(fd.get('openingBalance'))||0; loan.startDate = fd.get('startDate')||todayStr();
+      saveLoans().then(()=>{ showToast('Loan updated'); editingLoanId=null; render(); });
+    } else {
+      const loan = { name, type: fd.get('type'), openingBalance: parseFloat(fd.get('openingBalance'))||0, startDate: fd.get('startDate')||todayStr(), snapshots:[] };
+      addLoan(loan).then(()=>showToast('Loan added'));
+      lf.reset();
+    }
+  };
+  document.querySelectorAll('[data-editloan]').forEach(el=>{
+    el.onclick = ()=>{ editingLoanId = el.dataset.editloan; render(); const f=document.getElementById('loanForm'); if(f) f.closest('details').scrollIntoView({block:'start'}); };
+  });
+  const cancelLoanEditBtn = document.getElementById('cancelLoanEditBtn');
+  if(cancelLoanEditBtn) cancelLoanEditBtn.onclick = ()=>{ editingLoanId=null; render(); };
+  const cf = document.getElementById('checkpointForm');
+  if(cf) cf.onsubmit = (e)=>{
+    e.preventDefault();
+    const fd = new FormData(cf);
+    const balance = parseFloat(fd.get('balance'));
+    const date = fd.get('date');
+    if(isNaN(balance)){ showToast('Enter a valid balance'); return; }
+    if(editingCheckpoint){
+      if(editingCheckpoint.account==='banktx'){
+        const idx = state.transactions.findIndex(t=>t.id===editingCheckpoint.id);
+        if(idx>-1) state.transactions.splice(idx,1);
+        const baseline = calcBankBalanceAsOf(date);
+        const diff = balance - baseline;
+        if(Math.abs(diff) < 0.005){
+          state.transactions.push({id: editingCheckpoint.id, date, type:'income', category:'Other Income', amount:0, notes:'Auto-added to reconcile to entered balance of '+fmt(balance), isBalanceCheckpoint:true, checkpointBalance:balance});
+          saveTransactions().then(()=>{ showToast('Updated — balances now match without needing an adjustment'); editingCheckpoint=null; render(); });
+        } else {
+          const tx = {
+            id: editingCheckpoint.id, date,
+            type: diff>0 ? 'income' : 'expense',
+            category: diff>0 ? 'Other Income' : 'Other Expense',
+            amount: Math.abs(diff),
+            notes: 'Auto-added to reconcile to entered balance of '+fmt(balance),
+            isBalanceCheckpoint: true,
+            checkpointBalance: balance
+          };
+          state.transactions.push(tx);
+          saveTransactions().then(()=>{ showToast('Balance updated'); editingCheckpoint=null; render(); });
+        }
+      } else {
+        const cp = findCheckpoint(editingCheckpoint);
+        cp.date = date; cp.balance = balance;
+        if(editingCheckpoint.account==='bank'){ saveSettings().then(()=>{ showToast('Checkpoint updated'); editingCheckpoint=null; render(); }); }
+        else{ saveLoans().then(()=>{ showToast('Checkpoint updated'); editingCheckpoint=null; render(); }); }
+      }
+    } else {
+      const account = fd.get('account');
+      if(account==='bank'){
+        const calculated = calcBankBalanceAsOf(date);
+        const diff = balance - calculated;
+        if(Math.abs(diff) < 0.005){ showToast('Balance already matches — nothing to reconcile'); return; }
+        const tx = {
+          id: uid(), date,
+          type: diff>0 ? 'income' : 'expense',
+          category: diff>0 ? 'Other Income' : 'Other Expense',
+          amount: Math.abs(diff),
+          notes: 'Auto-added to reconcile to entered balance of '+fmt(balance),
+          isBalanceCheckpoint: true,
+          checkpointBalance: balance
+        };
+        state.transactions.push(tx);
+        saveTransactions().then(()=>{ showToast((diff>0?'Added ':'Added ')+fmt(Math.abs(diff))+' as '+tx.category); render(); });
+      } else {
+        const entry = {id:uid(), date, balance};
+        const loan = state.loans.find(l=>l.id===account);
+        if(loan){ loan.snapshots.push(entry); saveLoans().then(()=>{ showToast('Checkpoint added'); render(); }); }
+      }
+    }
+  };
+  document.querySelectorAll('[data-editcheckpoint]').forEach(el=>{
+    el.onclick = ()=>{
+      const [account, id] = el.dataset.editcheckpoint.split('::');
+      editingCheckpoint = {account, id};
+      currentTab = 'loans';
+      render();
+      const cf2 = document.getElementById('checkpointForm'); if(cf2) cf2.closest('details').scrollIntoView({block:'start'});
+    };
+  });
+  const cancelCheckpointEditBtn = document.getElementById('cancelCheckpointEditBtn');
+  if(cancelCheckpointEditBtn) cancelCheckpointEditBtn.onclick = ()=>{ editingCheckpoint=null; render(); };
+  document.querySelectorAll('[data-delcheckpoint]').forEach(el=>{
+    el.onclick = ()=>{
+      const [account, id] = el.dataset.delcheckpoint.split('::');
+      showConfirm('Delete this balance checkpoint?', ()=>{
+        if(account==='bank'){ state.settings.bankSnapshots = state.settings.bankSnapshots.filter(c=>c.id!==id); saveSettings().then(render); }
+        else{ const loan = state.loans.find(l=>l.id===account); if(loan){ loan.snapshots = loan.snapshots.filter(c=>c.id!==id); saveLoans().then(render); } }
+      });
+    };
+  });
+  const catForm = document.getElementById('catForm');
+  if(catForm) catForm.onsubmit = (e)=>{
+    e.preventDefault(); const fd = new FormData(catForm); const cat = (fd.get('cat')||'').trim();
+    if(cat && !state.categories.includes(cat)){ state.categories.push(cat); saveCategories().then(render); }
+  };
+  document.querySelectorAll('[data-delcat]').forEach(el=>{
+    el.onclick = ()=>{
+      const cat = el.dataset.delcat;
+      showConfirm('Remove "'+cat+'" from your category list? Existing entries keep this category, it just won\'t appear as an option for new ones.', ()=>{
+        state.categories = state.categories.filter(c=>c!==cat);
+        saveCategories().then(render);
+      }, 'Remove');
+    };
+  });
+  const downloadCsvTemplateBtn = document.getElementById('downloadCsvTemplateBtn');
+  if(downloadCsvTemplateBtn) downloadCsvTemplateBtn.onclick = ()=>{
+    const invLoan = state.loans.find(l=>l.type==='investment');
+    const anyLoan = state.loans[0];
+    const lines = [
+      'date,type,category,amount,notes,loan_name,principal',
+      '2024-01-15,income,Salary,5000,,,',
+      '2024-01-20,expense,Groceries,320.50,,,',
+      anyLoan ? `2024-01-05,loan_payment,,2200,,${anyLoan.name},650` : '2024-01-05,loan_payment,,2200,,Exact loan name from Loans & Setup,650',
+      invLoan ? `2024-01-01,rental_income,,1800,,${invLoan.name},` : '2024-01-01,rental_income,,1800,,Exact investment loan name,',
+      '2024-01-10,expense,Lottery,20,,,',
+      '2024-01-12,income,Lottery,50,,,',
+      '2024-01-31,balance_checkpoint,,15230.55,,,'
+    ];
+    const blob = new Blob([lines.join('\n')], {type:'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'ledger-bulk-template.csv';
+    a.click(); URL.revokeObjectURL(url);
+  };
+  const bulkCsvFile = document.getElementById('bulkCsvFile');
+  if(bulkCsvFile) bulkCsvFile.onchange = (e)=>{
+    const file = e.target.files[0]; if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      const rows = parseCSV(reader.result);
+      const resultBoxNow = document.getElementById('bulkImportResult');
+      if(!rows.length){ if(resultBoxNow) resultBoxNow.innerHTML = '<div class="empty">No rows found in that file.</div>'; return; }
+      const validTypes = ['expense','income','loan_payment','rental_income','lottery_expense','lottery_income','balance_checkpoint'];
+      const added = [];
+      const checkpointRows = [];
+      const errors = [];
+      rows.forEach((r,idx)=>{
+        const lineNum = idx+2;
+        const date = r.date;
+        let type = (r.type||'').trim();
+        if(!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)){ errors.push(`Row ${lineNum}: invalid or missing date "${r.date||''}" (need YYYY-MM-DD)`); return; }
+        if(!validTypes.includes(type)){ errors.push(`Row ${lineNum}: unknown type "${r.type||''}"`); return; }
+        const amount = parseFloat(r.amount);
+        if(isNaN(amount) || amount<0){ errors.push(`Row ${lineNum}: invalid amount "${r.amount||''}"`); return; }
+        if(type==='balance_checkpoint'){ checkpointRows.push({date, balance:amount}); return; }
+        let forcedCategory = null;
+        if(type==='lottery_expense'){ type='expense'; forcedCategory='Lottery'; }
+        if(type==='lottery_income'){ type='income'; forcedCategory='Lottery'; }
+        const tx = {id:uid(), date, type, amount, notes: r.notes||''};
+        if(forcedCategory){ tx.category = forcedCategory; if(!state.categories.includes(forcedCategory)) state.categories.push(forcedCategory); added.push(tx); return; }
+        if(type==='expense' || type==='income'){
+          const cat = (r.category||'').trim();
+          if(!cat){ errors.push(`Row ${lineNum}: missing category for ${type}`); return; }
+          tx.category = cat;
+          if(!state.categories.includes(cat)) state.categories.push(cat);
+        }
+        if(type==='loan_payment' || type==='rental_income'){
+          const loanName = (r.loan_name||'').trim();
+          const loan = state.loans.find(l=> l.name.trim().toLowerCase()===loanName.toLowerCase());
+          if(!loan){ errors.push(`Row ${lineNum}: no loan found named "${loanName}"`); return; }
+          tx.loanId = loan.id;
+          if(type==='loan_payment'){
+            const p = parseFloat(r.principal);
+            tx.principal = (r.principal && !isNaN(p)) ? p : null;
+          }
+        }
+        added.push(tx);
+      });
+      if(added.length) state.transactions.push(...added);
+      let reconciledCount = 0, matchedCount = 0;
+      if(checkpointRows.length){
+        checkpointRows.sort((a,b)=> a.date.localeCompare(b.date));
+        checkpointRows.forEach(cp=>{
+          const calculated = calcBankBalanceAsOf(cp.date);
+          const diff = cp.balance - calculated;
+          if(Math.abs(diff) < 0.005){ matchedCount++; return; }
+          const adjTx = {
+            id: uid(), date: cp.date,
+            type: diff>0 ? 'income' : 'expense',
+            category: diff>0 ? 'Other Income' : 'Other Expense',
+            amount: Math.abs(diff),
+            notes: 'Auto-added to reconcile to bulk-imported balance of '+fmt(cp.balance),
+            isBalanceCheckpoint: true,
+            checkpointBalance: cp.balance
+          };
+          state.transactions.push(adjTx);
+          added.push(adjTx);
+          reconciledCount++;
+        });
+      }
+      if(added.length){
+        saveTransactions();
+        saveCategories();
+      }
+      let html = `<div class="netbadge" style="border-left-color:${added.length?'var(--income)':'var(--expense)'}; margin-top:14px;"><div class="netbadge-detail">${added.length} entr${added.length===1?'y':'ies'} added${reconciledCount?` (incl. ${reconciledCount} balance adjustment${reconciledCount===1?'':'s'})`:''}${matchedCount?`, ${matchedCount} balance${matchedCount===1?'':'s'} already matched — nothing added for those`:''}${errors.length?`, ${errors.length} row${errors.length===1?'':'s'} skipped`:''}</div></div>`;
+      if(errors.length){
+        html += `<div class="subnote" style="margin-top:8px;"><strong>Skipped rows:</strong><br>${errors.map(er=>escapeHtml(er)).join('<br>')}</div>`;
+      }
+      if(added.length){ render(); showToast(`Added ${added.length} entries`); }
+      const resultBox = document.getElementById('bulkImportResult');
+      if(resultBox) resultBox.innerHTML = html;
+    };
+    reader.readAsText(file);
+  };
+  const recomputeCheckpointsBtn = document.getElementById('recomputeCheckpointsBtn');
+  if(recomputeCheckpointsBtn) recomputeCheckpointsBtn.onclick = ()=>{
+    const r = recomputeCheckpoints();
+    saveTransactions().then(()=>{
+      showToast(r.changed ? `Recomputed: ${r.changed} adjustment${r.changed===1?'':'s'} updated` : 'All adjustments already up to date');
+      render();
+    });
+  };
+  const cloudConnectForm = document.getElementById('cloudConnectForm');
+  if(cloudConnectForm) cloudConnectForm.onsubmit = (e)=>{
+    e.preventDefault();
+    const fd = new FormData(cloudConnectForm);
+    const configText = (fd.get('firebaseConfigText')||'').trim();
+    const householdId = (fd.get('householdId')||'').trim();
+    if(!configText || !householdId){ showToast('Fill in both the config and a Household ID'); return; }
+    let firebaseConfig;
+    try{
+      firebaseConfig = new Function('return (' + configText + ')')();
+      if(!firebaseConfig || typeof firebaseConfig!=='object' || !firebaseConfig.apiKey) throw new Error('bad config');
+    }catch(err){ showToast('Could not read that config — paste the exact object from Firebase'); return; }
+    showConfirm(
+      'Connect this device to household "'+householdId+'"? If data already exists there, it will replace what\'s on this device. If this is the first device to connect, your current local data will be uploaded to start the shared ledger.',
+      async ()=>{
+        saveCloudConfig({firebaseConfig, householdId});
+        showToast('Connecting…');
+        const ok = await initCloudSync();
+        if(!ok){ showToast('Connection failed — check the config and try again'); clearCloudConfig(); render(); return; }
+        const result = await cloudLoadOnce();
+        if(result==='error'){ clearCloudConfig(); cloudEnabled=false; firestoreDoc=null; showToast("Couldn't read the cloud — nothing changed. Try again."); render(); return; }
+        cloudReady = true;
+        if(result==='empty'){
+          suppressNextSnapshot = true;
+          await firestoreDoc.set({ transactions: state.transactions, loans: state.loans, categories: state.categories, settings: state.settings, updatedAt: Date.now() });
+        }
+        state.loans.forEach(l=>{ if(!l.snapshots) l.snapshots = []; });
+        ensureSettingsDefaults();
+        await runMigrations();
+        startCloudListener();
+        showToast('Connected — sharing live now');
+        render();
+      },
+      'Connect'
+    );
+  };
+  const copyCloudLinkBtn = document.getElementById('copyCloudLinkBtn');
+  if(copyCloudLinkBtn) copyCloudLinkBtn.onclick = async ()=>{
+    const cfg = loadCloudConfig();
+    if(!cfg){ showToast('Not connected yet'); return; }
+    const link = buildCloudLink(cfg);
+    const ok = await copyTextToClipboard(link);
+    showToast(ok ? 'Link copied — send it via Messages, or save it as a Home Screen icon' : 'Could not copy automatically — check browser permissions');
+  };
+  const cloudDisconnectBtn = document.getElementById('cloudDisconnectBtn');
+  if(cloudDisconnectBtn) cloudDisconnectBtn.onclick = ()=>{
+    showConfirm('Disconnect from cloud sync? This device will go back to local-only storage — your local copy of the data stays as it is, but you\'ll stop seeing live updates from the shared household.', ()=>{
+      if(unsubscribeSnapshot){ unsubscribeSnapshot(); unsubscribeSnapshot=null; }
+      cloudEnabled = false;
+      firestoreDoc = null;
+      clearCloudConfig();
+      showToast('Disconnected from cloud sync');
+      render();
+    }, 'Disconnect');
+  };
+  const eraseAllBtn = document.getElementById('eraseAllBtn');
+  if(eraseAllBtn) eraseAllBtn.onclick = ()=>{
+    showConfirm('Erase ALL data — every transaction, loan, checkpoint, and category? This cannot be undone.', ()=>{
+      state.transactions = [];
+      state.loans = [];
+      state.categories = [...DEFAULT_CATEGORIES];
+      state.settings = defaultSettings();
+      Promise.all([saveTransactions(), saveLoans(), saveCategories(), saveSettings()]).then(()=>{
+        showToast('All data erased');
+        currentTab = 'dashboard';
+        render();
+      });
+    }, 'Erase everything');
+  };
+  const backupBannerDownloadBtn = document.getElementById('backupBannerDownloadBtn');
+  if(backupBannerDownloadBtn) backupBannerDownloadBtn.onclick = ()=>{
+    downloadJsonBackup();
+    showToast('JSON downloaded — CSV in a moment…');
+    setTimeout(()=>{
+      downloadCsvBackup();
+      state.settings.lastBackupDate = todayStr();
+      saveSettings().then(()=>{ showToast('CSV downloaded too'); render(); });
+    }, 2500);
+  };
+  const backupBannerDismissBtn = document.getElementById('backupBannerDismissBtn');
+  if(backupBannerDismissBtn) backupBannerDismissBtn.onclick = ()=>{
+    state.settings.backupDismissedDate = todayStr();
+    saveSettings().then(render);
+  };
+  const reminderEnabledSelect = document.getElementById('reminderEnabledSelect');
+  if(reminderEnabledSelect) reminderEnabledSelect.onchange = ()=>{
+    const fieldsWrap = document.getElementById('backupReminderFields');
+    if(fieldsWrap) fieldsWrap.style.display = reminderEnabledSelect.value==='on' ? '' : 'none';
+  };
+  const reminderModeSelect = document.getElementById('reminderModeSelect');
+  if(reminderModeSelect) reminderModeSelect.onchange = ()=>{
+    const modeFields = document.getElementById('reminderModeFields');
+    if(modeFields) modeFields.innerHTML = backupReminderModeFieldsHtml({...state.settings.backupReminder, mode: reminderModeSelect.value});
+  };
+  const backupReminderForm = document.getElementById('backupReminderForm');
+  if(backupReminderForm) backupReminderForm.onsubmit = (e)=>{
+    e.preventDefault();
+    const fd = new FormData(backupReminderForm);
+    const enabled = fd.get('reminderEnabled')==='on';
+    const mode = fd.get('reminderMode') || state.settings.backupReminder.mode;
+    const dayOfMonth = fd.has('dayOfMonth') ? Math.min(Math.max(parseInt(fd.get('dayOfMonth'),10)||1,1),28) : state.settings.backupReminder.dayOfMonth;
+    const intervalDays = fd.has('intervalDays') ? Math.max(parseInt(fd.get('intervalDays'),10)||30,1) : state.settings.backupReminder.intervalDays;
+    state.settings.backupReminder = {enabled, mode, dayOfMonth, intervalDays};
+    saveSettings().then(()=>{ showToast('Reminder settings saved'); render(); });
+  };
+  const downloadAllBackupsBtn = document.getElementById('downloadAllBackupsBtn');
+  if(downloadAllBackupsBtn) downloadAllBackupsBtn.onclick = ()=>{
+    downloadJsonBackup();
+    showToast('JSON downloaded — CSV in a moment…');
+    setTimeout(()=>{
+      downloadCsvBackup();
+      state.settings.lastBackupDate = todayStr();
+      saveSettings().then(()=>{ showToast('CSV downloaded too'); render(); });
+    }, 2500);
+  };
+  const resetLastBackupBtn = document.getElementById('resetLastBackupBtn');
+  if(resetLastBackupBtn) resetLastBackupBtn.onclick = ()=>{
+    state.settings.lastBackupDate = null;
+    state.settings.backupDismissedDate = null;
+    saveSettings().then(()=>{ showToast('Cleared — banner will show if reminder is on'); render(); });
+  };
+  const importFile = document.getElementById('importFile');
+  if(importFile) importFile.onchange = (e)=>{
+    const file = e.target.files[0]; if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      let data;
+      try{ data = JSON.parse(reader.result); }catch(err){ showToast('Invalid file'); return; }
+      showConfirm('This will replace your current data with the imported file. Continue?', async ()=>{
+        state.transactions = data.transactions || [];
+        state.loans = data.loans || [];
+        state.settings = data.settings || state.settings;
+        state.categories = Array.isArray(data.categories) ? data.categories : (data.categories ? Array.from(new Set([...(data.categories.expense||[]), ...(data.categories.income||[])])) : state.categories);
+        state.loans.forEach(l=>{ if(!l.snapshots) l.snapshots = []; });
+        ensureSettingsDefaults();
+        await saveTransactions(); await saveLoans(); await saveSettings(); await saveCategories();
+        showToast('Data imported');
+        render();
+      }, 'Import');
+    };
+    reader.readAsText(file);
+  };
+}
+
+/* ============ INIT ============ */
+function applyCloudLinkIfPresent(){
+  try{
+    const params = new URLSearchParams(window.location.search);
+    const encoded = params.get('cloud');
+    if(!encoded) return false;
+    const decoded = JSON.parse(atob(decodeURIComponent(encoded)));
+    if(decoded && decoded.firebaseConfig && decoded.householdId){
+      saveCloudConfig(decoded);
+      return true;
+    }
+  }catch(e){ console.error('Bad cloud link', e); }
+  return false;
+}
+function buildCloudLink(cfg){
+  const encoded = encodeURIComponent(btoa(JSON.stringify(cfg)));
+  const base = window.location.origin + window.location.pathname;
+  return base + '?cloud=' + encoded;
+}
+async function copyTextToClipboard(text){
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(text); return true; }
+  }catch(e){}
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position='fixed'; ta.style.left='-9999px';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    return true;
+  }catch(e){ return false; }
+}
+applyCloudLinkIfPresent();
+loadState();
+</script>
+</body>
+</html>
