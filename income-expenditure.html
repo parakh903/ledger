@@ -1115,19 +1115,20 @@ function pageAdd(){
 
 /* ============ PAGE: REPORTS ============ */
 function reportOverview(){
-  const tl=bankTimeline(), bank=tl[tl.length-1].balance, loans=state.loans.reduce((a,l)=>a+loanBalance(l),0);
-  const today=todayStr(), m=today.slice(0,7), day=today.slice(8), d=new Date(Number(m.slice(0,4)), Number(m.slice(5))-2, 1), lm=dateStr(d).slice(0,7);
-  const total=(from,to)=>{ let i=0,e=0; state.transactions.forEach(t=>{ if(t.date>=from&&t.date<=to){ const c=cashDelta(t); if(c>=0) i+=c; else e-=c; } }); return [i,e,i-e]; };
-  const now=total(m+'-01',today), same=total(lm+'-01',lm+'-'+day), full=total(lm+'-01',lm+'-31');
-  const lend=d=>state.loans.reduce((a,l)=>a+loanBalanceAsOf(l,d),0);
-  const sb=calcBankBalanceAsOf(lm+'-'+day), sl=lend(lm+'-'+day), eb=calcBankBalanceAsOf(lm+'-31'), el=lend(lm+'-31');
-  const top=[['Bank balance',bank,sb,eb,true],['Loan balance',loans,sl,el,false],['Net worth',bank-loans,sb-sl,eb-el,true]];
-  const col=(v,t)=>t?tone(v):'inherit';
-  return `<div class="card"><table><thead><tr><th></th><th class="amt">Now</th><th class="amt">${monthLabel(lm)}<br>same day</th></tr></thead><tbody>
-  ${top.map(([n,v,sm,end,t],k)=>`<tr${k===0?' data-gotx style="cursor:pointer"':''}><td>${k===0?'<button type="button" class="linkbtn">Bank balance ›</button>':n}</td><td class="amt" style="color:${col(v,t)}">${fmt(v)}</td><td class="amt" style="color:${col(sm,t)}">${fmt(sm)}<div class="pct" style="color:${col(end,t)}">month end ${fmt(end)}</div></td></tr>`).join('')}
+  /* Two full months, newer first. The current month only counts on its last day. */
+  const now=new Date(todayStr()+'T00:00:00'), y=now.getFullYear(), mo=now.getMonth();
+  const done=new Date(y,mo,now.getDate()+1).getDate()===1;
+  const months=[0,1].map(k=>dateStr(new Date(y, mo-(done?0:1)-k, 1)).slice(0,7));
+  const total=m=>{ let i=0,e=0; state.transactions.forEach(t=>{ if(monthKey(t.date)===m){ const c=cashDelta(t); if(c>=0) i+=c; else e-=c; } }); return [i,e,i-e]; };
+  const bals=months.map(m=>{ const bank=calcBankBalanceAsOf(m+'-31'), loan=state.loans.reduce((a,l)=>a+loanBalanceAsOf(l,m+'-31'),0); return [bank,loan,bank-loan]; });
+  const sums=months.map(total);
+  const head=`<thead><tr><th></th>${months.map(m=>`<th class="amt">${monthLabel(m)}</th>`).join('')}</tr></thead>`;
+  const cell=(v,c,f=fmt)=>`<td class="amt" style="color:${c}">${f(v)}</td>`;
+  return `<div class="card"><h3>Month-end balances</h3><table>${head}<tbody>
+  ${['Bank balance','Loan balance','Net worth'].map((n,k)=>`<tr${k===0?' data-gotx style="cursor:pointer"':''}><td>${k===0?'<button type="button" class="linkbtn">Bank balance ›</button>':n}</td>${bals.map(b=>cell(b[k], k===1?'inherit':tone(b[k]))).join('')}</tr>`).join('')}
   </tbody></table></div>
-  <div class="card"><h3>This month so far</h3><table><thead><tr><th></th><th class="amt">${monthLabel(m)}<br>to day ${Number(day)}</th><th class="amt">${monthLabel(lm)}<br>same days</th></tr></thead><tbody>
-  ${['Income','Expense','Net'].map((n,k)=>{ const c=v=>k===0?'var(--income)':k===1?'var(--expense)':tone(v), f=k===2?signed:fmt; return `<tr><td>${n}</td><td class="amt" style="color:${c(now[k])}">${f(now[k])}</td><td class="amt" style="color:${c(same[k])}">${f(same[k])}<div class="pct" style="color:${c(full[k])}">full month ${f(full[k])}</div></td></tr>`; }).join('')}
+  <div class="card"><h3>Income and expense</h3><table>${head}<tbody>
+  ${['Income','Expense','Net'].map((n,k)=>`<tr><td>${n}</td>${sums.map(x=>cell(x[k], k===0?'var(--income)':k===1?'var(--expense)':tone(x[k]), k===2?signed:fmt)).join('')}</tr>`).join('')}
   </tbody></table></div>`;
 }
 function pageReports(){
