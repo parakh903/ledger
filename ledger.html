@@ -224,10 +224,7 @@ td.amt, th.amt{text-align:right; font-family:'IBM Plex Mono',monospace;}
 h4{margin:12px 0 4px;font-size:13px}
 .bh .amt{white-space:nowrap}
 .bh.ms th, .bh.ms td{padding-left:3px; padding-right:3px}
-.bh th[rowspan]{vertical-align:bottom}
-.bh .bh-loan{text-align:center}
-.bh .bh-total td[colspan]{text-align:center; border-bottom:none; padding-bottom:0}
-.bh tbody tr:nth-last-child(2) td[rowspan]{border-bottom:none}
+.bh th{vertical-align:bottom}
 .balline{font-size:11px;color:var(--muted);white-space:nowrap}
 #txGroups td{overflow-wrap:anywhere}
 @media(max-width:780px){#txGroups th,#txGroups td{padding:6px 2px}#txGroups .monthbody{padding-left:0;padding-right:0}}
@@ -1158,12 +1155,20 @@ function loanHistory(){
   const done=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1).getDate()===1;
   const last=dateStr(new Date(now.getFullYear(), now.getMonth()-(done?0:1), 1)).slice(0,7);
   const keys=loanFrom?monthKeys(loanFrom.slice(0,7), last):[];
+  const colour=i=>['var(--lottery)','var(--loan)','var(--rental)'][i%3];
+  const whole=v=>(v<0?'-':'')+'$'+Math.round(Math.abs(v)).toLocaleString();
+  const td=(text,c)=>`<td class="amt" style="color:${c}">${text}</td>`;
+  /* Net = change in total loan since the end of the period before; "—" when there is no earlier record. */
   const row=(label,ms)=>{
-    const end=ms[0]+'-31', total=fmt(totalLoanBalanceAsOf(end));
-    if(!split) return `<tr><td>${label}</td><td class="amt bh-loan">${total}</td></tr>`;
-    return `<tr class="bh-total"><td rowspan="2">${label}</td><td class="amt" colspan="${n}">${total}</td></tr><tr>${loans.map(l=>`<td class="amt bh-loan">${fmt(loanBalanceAsOf(l,end))}</td>`).join('')}</tr>`;
+    const end=ms[0]+'-31', oldest=ms[ms.length-1];
+    const prev=dateStr(new Date(Number(oldest.slice(0,4)), Number(oldest.slice(5))-2, 1)).slice(0,7);
+    const total=totalLoanBalanceAsOf(end);
+    const net=prev>=loanFrom.slice(0,7) ? Math.round(total-totalLoanBalanceAsOf(prev+'-31')) : null;
+    const netCell=net===null ? td('—','var(--muted)') : td((net>0?'+':'')+whole(net), net<0?'var(--income)':net>0?'var(--expense)':'var(--muted)');
+    return `<tr><td>${label}</td>${loans.map((l,i)=>td(whole(loanBalanceAsOf(l,end)),colour(i))).join('')}${split?td(whole(total),'var(--text)'):''}${netCell}</tr>`;
   };
-  const table=(first,rows)=>`<table class="bh"><thead><tr><th${split?' rowspan="2"':''}>${first}</th><th class="amt bh-loan" colspan="${n}">Loan</th></tr>${split?`<tr>${loans.map(l=>`<th class="amt bh-loan">${escapeHtml(l.name)}</th>`).join('')}</tr>`:''}</thead><tbody>${rows}</tbody></table>`;
+  const th=(text,c)=>`<th class="amt" style="color:${c}">${text}</th>`;
+  const table=(first,rows)=>`<table class="bh ms"><thead><tr><th>${first}</th>${loans.map((l,i)=>th(escapeHtml(l.name),colour(i))).join('')}${split?th('Total','var(--text)'):''}${th('Net','var(--muted)')}</tr></thead><tbody>${rows}</tbody></table>`;
   return periodCard('Loan balance history', periodTables(keys,table,row));
 }
 function pageReports(){
