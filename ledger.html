@@ -283,6 +283,9 @@ let editingTxId = null;
 let entryDraft = null; // form values kept when switching entry type
 let editingLoanId = null;
 let editingCheckpoint = null; // {account, id}
+let editingCat = null, catCardOpen = false; // category being renamed; keeps that card open
+/* These names drive balance adjustments and the Lottery report, so they can't be renamed. */
+const FIXED_CATEGORIES = ['Other Income','Other Expense','Lottery'];
 
 /* Works inside Claude.ai (uses window.storage) AND standalone anywhere else
    (falls back to the browser's own localStorage) — same file, either place. */
@@ -876,7 +879,7 @@ function renderNav(){
   document.getElementById('navlist').innerHTML = html;
   document.getElementById('bottomnav').innerHTML = html;
   document.querySelectorAll('[data-nav]').forEach(el=>{
-    el.onclick = ()=>{ currentTab = el.dataset.nav; entryDraft=null; if(currentTab==='reports') reportTab='overview'; if(currentTab==='add') editingTxId=null; if(currentTab==='loans'){ editingLoanId=null; editingCheckpoint=null; } render(); window.scrollTo(0,0); };
+    el.onclick = ()=>{ currentTab = el.dataset.nav; entryDraft=null; editingCat=null; catCardOpen=false; if(currentTab==='reports') reportTab='overview'; if(currentTab==='add') editingTxId=null; if(currentTab==='loans'){ editingLoanId=null; editingCheckpoint=null; } render(); window.scrollTo(0,0); };
   });
 }
 
@@ -1522,7 +1525,7 @@ function pageLoans(){
     </div>
   </details>
 
-  <details class="cardgroup monthgroup">
+  <details class="cardgroup monthgroup" ${editingCat||catCardOpen?'open':''}>
     <summary><span class="mgcaret">▸</span><span class="mglabel">Categories</span></summary>
     <div class="cardgroup-body">
     <p class="subnote" style="margin-bottom:12px;">One shared list for both expenses and income. Tip: if you get a refund, log it as <em>income</em> under the same category as the original expense (e.g. "Transport") — the category breakdown report will automatically net it off.</p>
@@ -1531,8 +1534,13 @@ function pageLoans(){
       <div class="row"><input type="text" name="cat" placeholder="e.g. Pet care" required><button class="btn btn-ghost" type="submit" style="flex:0 0 auto;">Add</button></div>
     </form>
     <div class="divider"></div>
+    ${editingCat!==null?`<form id="catRenameForm" class="field" style="max-width:340px;">
+      <label>Rename “${escapeHtml(editingCat)}”</label>
+      <input type="text" name="name" value="${escapeHtml(editingCat).replace(/"/g,'&quot;')}" required>
+      <div class="row" style="margin-top:8px;"><button class="btn" type="submit">Save</button><button class="btn btn-ghost" type="button" id="cancelCatEditBtn">Cancel</button></div>
+    </form>`:''}
     <div>
-      ${[...state.categories].sort((a,b)=>a.localeCompare(b)).map(c=>`<span class="tag loan" style="margin:0 6px 6px 0; display:inline-flex; align-items:center; gap:6px;">${c}<button class="delbtn" style="padding:0; color:inherit;" data-delcat="${c}">✕</button></span>`).join('')}
+      ${[...state.categories].sort((a,b)=>a.localeCompare(b)).map(c=>`<span class="tag loan" style="margin:0 6px 6px 0; display:inline-flex; align-items:center; gap:6px;">${c}${FIXED_CATEGORIES.includes(c)?'':`<button class="delbtn" style="padding:0; color:inherit;" data-editcat="${escapeHtml(c).replace(/"/g,'&quot;')}" title="Rename" aria-label="Rename">✎</button>`}<button class="delbtn" style="padding:0; color:inherit;" data-delcat="${c}">✕</button></span>`).join('')}
     </div>
     </div>
   </details>
@@ -1837,6 +1845,36 @@ function attachHandlers(){
   if(catForm) catForm.onsubmit = (e)=>{
     e.preventDefault(); const fd = new FormData(catForm); const cat = (fd.get('cat')||'').trim();
     if(cat && !state.categories.includes(cat)){ state.categories.push(cat); saveCategories().then(render); }
+  };
+  document.querySelectorAll('[data-editcat]').forEach(el=>{
+    el.onclick = ()=>{
+      editingCat = el.dataset.editcat; render();
+      const f = document.getElementById('catRenameForm'); if(f){ f.scrollIntoView({block:'center'}); f.elements.name.focus(); }
+    };
+  });
+  const cancelCatEditBtn = document.getElementById('cancelCatEditBtn');
+  if(cancelCatEditBtn) cancelCatEditBtn.onclick = ()=>{ editingCat=null; catCardOpen=true; render(); };
+  const catRenameForm = document.getElementById('catRenameForm');
+  if(catRenameForm) catRenameForm.onsubmit = (e)=>{
+    e.preventDefault();
+    const from = editingCat;
+    let to = (new FormData(catRenameForm).get('name')||'').trim();
+    if(!to){ showToast('Enter a category name'); return; }
+    if(to===from){ editingCat=null; catCardOpen=true; render(); return; }
+    const existing = state.categories.find(c=>c!==from && c.toLowerCase()===to.toLowerCase());
+    if(existing) to = existing;
+    const n = state.transactions.filter(t=>t.category===from).length;
+    const count = n+' entr'+(n===1?'y':'ies');
+    showConfirm(existing
+      ? `"${to}" already exists. Merge "${from}" into it? ${count} will move. This can't be undone.`
+      : `Rename "${from}" to "${to}"? ${count} will be updated.`, async ()=>{
+      state.transactions.forEach(t=>{ if(t.category===from) t.category = to; });
+      state.categories = existing ? state.categories.filter(c=>c!==from) : state.categories.map(c=>c===from?to:c);
+      editingCat=null; catCardOpen=true;
+      await saveTransactions(); await saveCategories();
+      showToast(existing ? 'Categories merged' : 'Category renamed');
+      render();
+    }, existing ? 'Merge' : 'Rename');
   };
   document.querySelectorAll('[data-delcat]').forEach(el=>{
     el.onclick = ()=>{
