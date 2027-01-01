@@ -163,16 +163,6 @@ td.amt, th.amt{text-align:right; font-family:'IBM Plex Mono',monospace;}
 }
 .netbadge-detail{font-size:12px; color:var(--muted);}
 .netbadge-value{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:15px; white-space:nowrap;}
-.monthrow{padding:16px 4px; border-bottom:1px solid var(--line);}
-.monthrow:last-child{border-bottom:none;}
-.monthrow-top{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; gap:10px;}
-.monthrow-label{font-family:'Fraunces',serif; font-weight:600; font-size:16px;}
-.monthrow-net{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:16px; white-space:nowrap;}
-.monthrow-sub{display:flex; gap:16px; font-size:12.5px; color:var(--muted); font-family:'IBM Plex Mono',monospace; margin-bottom:10px;}
-.monthrow-balance{display:flex; justify-content:space-between; align-items:center; background:var(--surface-2); border-radius:8px; padding:9px 12px;}
-.monthrow-balance .bal-label{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em;}
-.monthrow-balance .bal-val{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:14px;}
-.monthrow-trend{font-size:11.5px; font-family:'IBM Plex Mono',monospace; text-align:right; margin-top:5px;}
 .cardgroup{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); margin-bottom:16px; overflow:hidden;}
 .cardgroup summary{cursor:pointer; padding:18px 20px; display:flex; align-items:center; gap:10px; list-style:none; font-family:'Fraunces',serif; font-weight:600; font-size:16px;}
 .cardgroup summary::-webkit-details-marker{display:none;}
@@ -230,11 +220,10 @@ td.amt, th.amt{text-align:right; font-family:'IBM Plex Mono',monospace;}
 .catline small{color:var(--muted)}
 .catline .net{grid-column:1/-1}
 .hist{padding:8px 0 8px 10px;border-left:2px solid var(--line-strong)}
-.yt{display:flex;gap:8px;align-items:center}
-.yt input{width:auto}
 .sec{margin:8px 0 10px;font-size:16px}
 h4{margin:12px 0 4px;font-size:13px}
 .bh .amt{white-space:nowrap}
+.bh.ms th, .bh.ms td{padding-left:3px; padding-right:3px}
 .bh th[rowspan]{vertical-align:bottom}
 .bh .bh-loan{text-align:center}
 .bh .bh-total td[colspan]{text-align:center; border-bottom:none; padding-bottom:0}
@@ -290,7 +279,7 @@ const TYPE_META = {
 /* ============ STATE ============ */
 let state = { transactions:[], loans:[], categories:[...DEFAULT_CATEGORIES], settings: defaultSettings(), loaded:false };
 let currentTab = 'reports';
-let reportTab='overview', spendView='monthly', yearlyOn=false, balPeriod='month', loanView='balances';
+let reportTab='overview', balPeriod='month', loanView='balances';
 let catPeriod='month', catMonth=null, catYear=null, catOpen='', histBy='month', bigAll=false;
 let addType = 'expense';
 let editingTxId = null;
@@ -1123,43 +1112,59 @@ function reportOverview(){
   const now=new Date(todayStr()+'T00:00:00'), y=now.getFullYear(), mo=now.getMonth();
   const done=new Date(y,mo,now.getDate()+1).getDate()===1;
   const months=[0,1].map(k=>dateStr(new Date(y, mo-(done?0:1)-k, 1)).slice(0,7));
-  const total=m=>{ let i=0,e=0; state.transactions.forEach(t=>{ if(monthKey(t.date)===m){ const c=cashDelta(t); if(c>=0) i+=c; else e-=c; } }); return [i,e,i-e]; };
   const bals=months.map(m=>{ const bank=calcBankBalanceAsOf(m+'-31'), loan=state.loans.reduce((a,l)=>a+loanBalanceAsOf(l,m+'-31'),0); return [bank,loan,bank-loan]; });
-  const sums=months.map(total);
   const head=`<thead><tr><th></th>${months.map(m=>`<th class="amt">${monthLabel(m)}</th>`).join('')}</tr></thead>`;
   const cell=(v,c,f=fmt)=>`<td class="amt" style="color:${c}">${f(v)}</td>`;
   return `<div class="card"><h3>Month-end balances</h3><table>${head}<tbody>
   ${['Bank balance','Loan balance','Net worth'].map((n,k)=>`<tr><td>${n}</td>${bals.map(b=>cell(b[k], k===1?'inherit':tone(b[k]))).join('')}</tr>`).join('')}
-  </tbody></table></div>
-  <div class="card"><h3>Income and expense</h3><table>${head}<tbody>
-  ${['Income','Expense','Net'].map((n,k)=>`<tr><td>${n}</td>${sums.map(x=>cell(x[k], k===0?'var(--income)':k===1?'var(--expense)':tone(x[k]), k===2?signed:fmt)).join('')}</tr>`).join('')}
-  </tbody></table></div>` + balanceHistory(months[0]);
+  </tbody></table></div>` + monthlySummary(months[0]);
 }
-/* Month-end bank and loans (combined, then each) up to the latest full month.
-   Loan figures start once every loan has a recorded balance, so the total is never partial or guessed. */
-function balanceHistory(last){
+/* Full months from `first` to `last` (YYYY-MM), newest first. */
+function monthKeys(first,last){
+  const keys=[];
+  for(let d=new Date(first+'-01T00:00:00'); dateStr(d).slice(0,7)<=last; d.setMonth(d.getMonth()+1)) keys.push(dateStr(d).slice(0,7));
+  return keys.reverse();
+}
+/* Monthly: one table per year, latest open. Yearly: one row per year, taken at its latest month. */
+function periodTables(keys,table,row){
+  const years=[...new Set(keys.map(k=>k.slice(0,4)))];
+  if(balPeriod==='year') return table('Year', years.map(y=>{ const ms=keys.filter(k=>k.startsWith(y)), m=ms[0]; return row(m.endsWith('12')?y:`${y}<div class="pct">to ${monthLabel(m)}</div>`, ms); }).join(''));
+  return years.map((y,i)=>`<details class="monthgroup" ${i===0?'open':''}><summary><span class="mgcaret">▸</span><span class="mglabel">${y}</span></summary><div class="monthbody">${table('Month', keys.filter(k=>k.startsWith(y)).map(k=>row(monthLabel(k).split(' ')[0],[k])).join(''))}</div></details>`).join('');
+}
+const periodCard=(title,body)=>`<div class="card"><h3>${title}</h3>${seg('bals',[['month','Monthly'],['year','Yearly']],balPeriod)}${body||'<div class="empty">No full month yet.</div>'}</div>`;
+/* Income, expense, net and closing bank balance, without cents so five columns fit a phone. */
+function monthlySummary(last){
   const dates=sortedTx().map(t=>t.date);
   if(!dates.length) return '';
-  const loanFrom=state.loans.map(l=>[l.startDate,...(l.snapshots||[]).map(c=>c.date)].filter(Boolean).sort()[0]||'').sort().pop()||'';
-  const keys=[];
-  for(let d=new Date(dates[0].slice(0,7)+'-01T00:00:00'); dateStr(d).slice(0,7)<=last; d.setMonth(d.getMonth()+1)) keys.push(dateStr(d).slice(0,7));
-  keys.reverse();
-  const loans=state.loans, n=loans.length, split=n>1;
-  const two=split?' rowspan="2"':'';
-  const row=(label,m)=>{
-    const end=m+'-31', bank=calcBankBalanceAsOf(end), known=loanFrom.slice(0,7)<=m;
-    if(split && !known) return `<tr><td>${label}</td><td class="amt" style="color:${tone(bank)}">${fmt(bank)}</td><td colspan="${n}" style="text-align:center">—</td></tr>`;
-    const first=`<td${two}>${label}</td><td${two} class="amt" style="color:${tone(bank)}">${fmt(bank)}</td>`;
-    const total=known?fmt(totalLoanBalanceAsOf(end)):'—';
-    if(!split) return `<tr>${first}<td class="amt">${total}</td></tr>`;
-    return `<tr class="bh-total">${first}<td class="amt" colspan="${n}">${total}</td></tr><tr>${loans.map(l=>`<td class="amt bh-loan">${known?fmt(loanBalanceAsOf(l,end)):'—'}</td>`).join('')}</tr>`;
+  const keys=monthKeys(dates[0].slice(0,7), last);
+  const byMonth=Object.fromEntries(monthlyTotals().map(r=>[r.month,r]));
+  const whole=v=>(v<0?'-':'')+'$'+Math.round(Math.abs(v)).toLocaleString();
+  const td=(v,c,text=whole(v))=>`<td class="amt" style="color:${c}">${text}</td>`;
+  const row=(label,ms)=>{
+    let inc=0, exp=0;
+    ms.forEach(m=>{ const r=byMonth[m]; if(r){ inc+=r.income; exp+=r.expense; } });
+    const net=inc-exp, bank=calcBankBalanceAsOf(ms[0]+'-31');
+    return `<tr><td>${label}</td>${td(inc,'var(--income)')}${td(exp,'var(--expense)')}${td(net,tone(net),(net>=0?'+':'')+whole(net))}${td(bank,tone(bank))}</tr>`;
   };
-  const table=(first,rows)=>`<table class="bh"><thead><tr><th${two}>${first}</th><th${two} class="amt">Bank</th><th class="amt bh-loan" colspan="${n||1}">Loan</th></tr>${split?`<tr>${loans.map(l=>`<th class="amt bh-loan">${escapeHtml(l.name)}</th>`).join('')}</tr>`:''}</thead><tbody>${rows}</tbody></table>`;
-  const years=[...new Set(keys.map(k=>k.slice(0,4)))];
-  const body = balPeriod==='year'
-    ? table('Year', years.map(y=>{ const m=keys.find(k=>k.startsWith(y)); return row(m.endsWith('12')?y:`${y}<div class="pct">to ${monthLabel(m)}</div>`, m); }).join(''))
-    : years.map((y,i)=>`<details class="monthgroup" ${i===0?'open':''}><summary><span class="mgcaret">▸</span><span class="mglabel">${y}</span></summary><div class="monthbody">${table('Month', keys.filter(k=>k.startsWith(y)).map(k=>row(monthLabel(k).split(' ')[0],k)).join(''))}</div></details>`).join('');
-  return `<div class="card"><h3>Balance history</h3>${seg('bals',[['month','Monthly'],['year','Yearly']],balPeriod)}${body||'<div class="empty">No full month yet.</div>'}</div>`;
+  const table=(first,rows)=>`<table class="bh ms"><thead><tr><th>${first}</th>${['Income','Expense','Net','Bank'].map(t=>`<th class="amt">${t}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+  return periodCard('Income, expense and bank', periodTables(keys,table,row));
+}
+/* Loans (combined, then each) up to the latest full month. Starts once every loan
+   has a recorded balance, so the total is never partial or guessed. */
+function loanHistory(){
+  const loans=state.loans, n=loans.length, split=n>1;
+  const loanFrom=loans.map(l=>[l.startDate,...(l.snapshots||[]).map(c=>c.date)].filter(Boolean).sort()[0]||'').sort().pop()||'';
+  const now=new Date(todayStr()+'T00:00:00');
+  const done=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1).getDate()===1;
+  const last=dateStr(new Date(now.getFullYear(), now.getMonth()-(done?0:1), 1)).slice(0,7);
+  const keys=loanFrom?monthKeys(loanFrom.slice(0,7), last):[];
+  const row=(label,ms)=>{
+    const end=ms[0]+'-31', total=fmt(totalLoanBalanceAsOf(end));
+    if(!split) return `<tr><td>${label}</td><td class="amt bh-loan">${total}</td></tr>`;
+    return `<tr class="bh-total"><td rowspan="2">${label}</td><td class="amt" colspan="${n}">${total}</td></tr><tr>${loans.map(l=>`<td class="amt bh-loan">${fmt(loanBalanceAsOf(l,end))}</td>`).join('')}</tr>`;
+  };
+  const table=(first,rows)=>`<table class="bh"><thead><tr><th${split?' rowspan="2"':''}>${first}</th><th class="amt bh-loan" colspan="${n}">Loan</th></tr>${split?`<tr>${loans.map(l=>`<th class="amt bh-loan">${escapeHtml(l.name)}</th>`).join('')}</tr>`:''}</thead><tbody>${rows}</tbody></table>`;
+  return periodCard('Loan balance history', periodTables(keys,table,row));
 }
 function pageReports(){
   return `<div class="pagehead" style="margin-bottom:12px"><h2>Reports</h2></div>
@@ -1168,47 +1173,10 @@ function pageReports(){
 }
 function renderReportBody(){
   if(reportTab==='overview') return reportOverview();
-  if(reportTab==='spending') return seg('spend',[['monthly','Monthly'],['categories','Categories']],spendView) + (spendView==='categories' ? reportCategories()
-    : `<label class="yt"><input type="checkbox" data-yearly ${yearlyOn?'checked':''}> Yearly</label>` + (yearlyOn?reportYearly():reportMonthly()));
-  if(reportTab==='loans') return seg('loanview',[['balances','Balances'],['property','Property']],loanView) + (loanView==='property'?reportProperty():reportLoans());
+  if(reportTab==='spending') return reportCategories();
+  if(reportTab==='loans') return seg('loanview',[['balances','Balances'],['property','Property']],loanView) + (loanView==='property'?reportProperty():(state.loans.length?loanHistory():'')+reportLoans());
   if(reportTab==='health') return reportAverages() + '<h3 class="sec">Reconciliation health</h3>' + reportReconciliation();
   return reportLottery();
-}
-function reportMonthly(){
-  const rows = monthlyTotals().slice().reverse();
-  if(!rows.length) return '<div class="card"><div class="empty">No data yet.</div></div>';
-  const withBal = rows.map((r,i,arr)=>({...r, eomBal: calcBankBalanceAsOf(r.month+'-31'), _idx:i}));
-  const yearMap = {};
-  withBal.forEach(r=>{ const yr = r.month.slice(0,4); if(!yearMap[yr]) yearMap[yr]=[]; yearMap[yr].push(r); });
-  const years = Object.keys(yearMap).sort().reverse();
-  const rowHtml = (r,i,arr)=>{
-    const prev = withBal[r._idx+1];
-    let trendHtml = '';
-    if(prev){
-      const delta = r.eomBal - prev.eomBal;
-      const arrow = delta>0?'▲':delta<0?'▼':'—';
-      const color = delta>0?'var(--income)':delta<0?'var(--expense)':'var(--muted)';
-      trendHtml = `<div class="monthrow-trend" style="color:${color}">${arrow} ${fmt(Math.abs(delta))} vs previous month</div>`;
-    }
-    return `<div class="monthrow">
-      <div class="monthrow-top"><span class="monthrow-label">${monthLabel(r.month)}</span><span class="monthrow-net" style="color:${r.net>=0?'var(--income)':'var(--expense)'}">${r.net>=0?'+':''}${fmt(r.net)}</span></div>
-      <div class="monthrow-sub"><span style="color:var(--income)">+${fmt(r.income)} income</span><span style="color:var(--expense)">-${fmt(r.expense)} expense</span></div>
-      <div class="monthrow-balance"><span class="bal-label">Bank balance (EOM)</span><span class="bal-val">${fmt(r.eomBal)}</span></div>
-      ${trendHtml}
-    </div>`;
-  };
-  return `
-  <div class="row" style="margin-bottom:16px; gap:8px;">
-    <button class="btn btn-ghost" type="button" data-expandall="1" data-expandscope="reportBody" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Expand all years</button>
-    <button class="btn btn-ghost" type="button" data-expandall="0" data-expandscope="reportBody" style="flex:0 0 auto; font-size:13px; padding:8px 14px;">Collapse all years</button>
-  </div>
-  <div class="card"><h3>Monthly net</h3>
-  ${years.map((yr,i)=>`<details class="monthgroup" ${i===0?'open':''}>
-    <summary><span class="mgcaret">▸</span><span class="mglabel">${yr}</span><span class="mgtotal">${yearMap[yr].length} month${yearMap[yr].length===1?'':'s'}</span></summary>
-    <div class="monthbody">${yearMap[yr].map(rowHtml).join('')}</div>
-  </details>`).join('')}
-  </div>
-  <p class="subnote" style="margin-top:2px; padding:0 4px;">"Bank balance (EOM)" is your calculated balance at the end of that month. The trend line compares it to the month before.</p>`;
 }
 function reportLoans(){
   if(!state.loans.length) return '<div class="card"><div class="empty">No loans set up yet. Add one in Loans & Setup.</div></div>';
@@ -1363,18 +1331,6 @@ function computeRangeSummary(from, to){
     totalIncome, totalExpense, net: totalIncome-totalExpense
   };
 }
-function reportYearly(){
-  const rows = monthlyTotals();
-  if(!rows.length) return '<div class="card"><div class="empty">No data yet.</div></div>';
-  const yearMap = {};
-  rows.forEach(r=>{ const yr = r.month.slice(0,4); if(!yearMap[yr]) yearMap[yr]={income:0,expense:0}; yearMap[yr].income+=r.income; yearMap[yr].expense+=r.expense; });
-  const years = Object.keys(yearMap).sort().reverse();
-  return `<div class="card"><h3>Yearly net</h3>${years.map(yr=>{ const y=yearMap[yr], net=y.income-y.expense;
-    return `<div class="monthrow"><div class="monthrow-top"><span class="monthrow-label">${yr}</span><span class="monthrow-net" style="color:${tone(net)}">${signed(net)}</span></div>
-    <div class="monthrow-sub"><span style="color:var(--income)">+${fmt(y.income)} income</span><span style="color:var(--expense)">-${fmt(y.expense)} expense</span></div>
-    <div class="monthrow-balance"><span class="bal-label">Year-end balance</span><span class="bal-val">${fmt(calcBankBalanceAsOf(yr+'-12-31'))}</span></div></div>`; }).join('')}</div>`;
-}
-
 function reportReconciliation(){
   let realIncome=0, realExpense=0, adjIncome=0, adjExpense=0;
   const yearMap = {};
@@ -1696,9 +1652,7 @@ function attachHandlers(){
   });
   const on=(sel,fn,ev='onclick')=>document.querySelectorAll(sel).forEach(el=>{ el[ev]=()=>{ fn(el); render(); }; });
   on('[data-tab]', el=>reportTab=el.dataset.tab);
-  on('[data-spend]', el=>spendView=el.dataset.spend);
   on('[data-loanview]', el=>loanView=el.dataset.loanview);
-  on('[data-yearly]', el=>yearlyOn=el.checked, 'onchange');
   on('[data-period]', el=>{ catPeriod=el.dataset.period; catOpen=''; bigAll=false; });
   on('[data-step]', el=>{ const n=Number(el.dataset.step); if(catPeriod==='year') catYear=String(Number(catYear)+n); else catMonth=dateStr(new Date(Number(catMonth.slice(0,4)), Number(catMonth.slice(5))-1+n, 1)).slice(0,7); bigAll=false; });
   on('[data-from]', el=>rangeFrom=el.value||rangeFrom, 'onchange');
