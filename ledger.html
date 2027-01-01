@@ -809,7 +809,7 @@ function reportCategories(){
     const max=Math.max(...rows.map(r=>r[1]),1), otherMap=Object.fromEntries(other);
     return `<div class="card"><h3>${title}</h3>${rows.length?rows.map(([cat,val])=>{
       const key=side+'|'+cat, o=otherMap[cat];
-      return `<button type="button" class="catline" data-cat="${escapeHtml(key).replace(/"/g,'&quot;')}"><span>${escapeHtml(cat)}${side==='income'&&total?` <small>${fmtPct(val/total*100)}</small>`:''}</span><span class="mono" style="color:var(--${side})">${fmt(val)}</span><i style="width:${val/max*100}%;background:var(--${side})"></i>${o?`<small class="net">net ${signed(side==='income'?val-o:o-val)}</small>`:''}</button>${catOpen===key?history(side,cat):''}`;
+      return `<button type="button" class="catline" data-cat="${escapeHtml(key).replace(/"/g,'&quot;')}"><span>${escapeHtml(cat)}${total?` <small>${fmtPct(val/total*100)}</small>`:''}</span><span class="mono" style="color:var(--${side})">${fmt(val)}</span><i style="width:${val/max*100}%;background:var(--${side})"></i>${o?`<small class="net">net ${signed(side==='income'?val-o:o-val)}</small>`:''}</button>${catOpen===key?history(side,cat):''}`;
     }).join(''):'<div class="empty">Nothing in this period.</div>'}</div>`;
   };
   const big = (type,title)=>{
