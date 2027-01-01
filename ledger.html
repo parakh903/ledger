@@ -234,7 +234,11 @@ td.amt, th.amt{text-align:right; font-family:'IBM Plex Mono',monospace;}
 .yt input{width:auto}
 .sec{margin:8px 0 10px;font-size:16px}
 h4{margin:12px 0 4px;font-size:13px}
-.lsplit{font-size:10px; color:var(--muted); white-space:nowrap; margin-top:2px}
+.bh .amt{white-space:nowrap}
+.bh th[rowspan]{vertical-align:bottom}
+.bh .bh-loan{text-align:center}
+.bh .bh-total td[colspan]{text-align:center; border-bottom:none; padding-bottom:0}
+.bh tbody tr:nth-last-child(2) td[rowspan]{border-bottom:none}
 .balline{font-size:11px;color:var(--muted);white-space:nowrap}
 #txGroups td{overflow-wrap:anywhere}
 @media(max-width:780px){#txGroups th,#txGroups td{padding:6px 2px}#txGroups .monthbody{padding-left:0;padding-right:0}}
@@ -1131,7 +1135,7 @@ function reportOverview(){
   ${['Income','Expense','Net'].map((n,k)=>`<tr><td>${n}</td>${sums.map(x=>cell(x[k], k===0?'var(--income)':k===1?'var(--expense)':tone(x[k]), k===2?signed:fmt)).join('')}</tr>`).join('')}
   </tbody></table></div>` + balanceHistory(months[0]);
 }
-/* Month-end bank, combined loan and net worth up to the latest full month.
+/* Month-end bank and loans (combined, then each) up to the latest full month.
    Loan figures start once every loan has a recorded balance, so the total is never partial or guessed. */
 function balanceHistory(last){
   const dates=sortedTx().map(t=>t.date);
@@ -1140,11 +1144,17 @@ function balanceHistory(last){
   const keys=[];
   for(let d=new Date(dates[0].slice(0,7)+'-01T00:00:00'); dateStr(d).slice(0,7)<=last; d.setMonth(d.getMonth()+1)) keys.push(dateStr(d).slice(0,7));
   keys.reverse();
+  const loans=state.loans, n=loans.length, split=n>1;
+  const two=split?' rowspan="2"':'';
   const row=(label,m)=>{
-    const end=m+'-31', bank=calcBankBalanceAsOf(end), known=loanFrom.slice(0,7)<=m, loan=known?totalLoanBalanceAsOf(end):0;
-    return `<tr><td>${label}</td><td class="amt" style="color:${tone(bank)}">${fmt(bank)}</td><td class="amt">${known?fmt(loan)+state.loans.map(l=>`<div class="lsplit">${escapeHtml(l.name)} ${fmt(loanBalanceAsOf(l,end))}</div>`).join(''):'—'}</td><td class="amt" style="color:${known?tone(bank-loan):'var(--muted)'}">${known?fmt(bank-loan):'—'}</td></tr>`;
+    const end=m+'-31', bank=calcBankBalanceAsOf(end), known=loanFrom.slice(0,7)<=m;
+    if(split && !known) return `<tr><td>${label}</td><td class="amt" style="color:${tone(bank)}">${fmt(bank)}</td><td colspan="${n}" style="text-align:center">—</td></tr>`;
+    const first=`<td${two}>${label}</td><td${two} class="amt" style="color:${tone(bank)}">${fmt(bank)}</td>`;
+    const total=known?fmt(totalLoanBalanceAsOf(end)):'—';
+    if(!split) return `<tr>${first}<td class="amt">${total}</td></tr>`;
+    return `<tr class="bh-total">${first}<td class="amt" colspan="${n}">${total}</td></tr><tr>${loans.map(l=>`<td class="amt bh-loan">${known?fmt(loanBalanceAsOf(l,end)):'—'}</td>`).join('')}</tr>`;
   };
-  const table=(first,rows)=>`<table><thead><tr><th>${first}</th><th class="amt">Bank</th><th class="amt">Loan</th><th class="amt">Net worth</th></tr></thead><tbody>${rows}</tbody></table>`;
+  const table=(first,rows)=>`<table class="bh"><thead><tr><th${two}>${first}</th><th${two} class="amt">Bank</th><th class="amt bh-loan" colspan="${n||1}">Loan</th></tr>${split?`<tr>${loans.map(l=>`<th class="amt bh-loan">${escapeHtml(l.name)}</th>`).join('')}</tr>`:''}</thead><tbody>${rows}</tbody></table>`;
   const years=[...new Set(keys.map(k=>k.slice(0,4)))];
   const body = balPeriod==='year'
     ? table('Year', years.map(y=>{ const m=keys.find(k=>k.startsWith(y)); return row(m.endsWith('12')?y:`${y}<div class="pct">to ${monthLabel(m)}</div>`, m); }).join(''))
